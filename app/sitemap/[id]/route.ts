@@ -67,6 +67,7 @@ async function metaShard(): Promise<SitemapUrl[]> {
     { loc: `${SITE_URL}/about`, lastmod: now, changefreq: "yearly", priority: 0.4 },
     { loc: `${SITE_URL}/contact`, lastmod: now, changefreq: "yearly", priority: 0.4 },
     { loc: `${SITE_URL}/privacy`, lastmod: now, changefreq: "yearly", priority: 0.3 },
+    { loc: `${SITE_URL}/terms`, lastmod: now, changefreq: "yearly", priority: 0.3 },
   ];
 
   const countryEntries: SitemapUrl[] = countriesWithJobs
