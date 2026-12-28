@@ -31,7 +31,7 @@ RUN npx prisma generate
 
 # NEXT_PUBLIC_* values are inlined into the client bundle at `next build`
 # time. They must be present as build args (runtime env is too late for
-# anything baked into the client JS). Coolify passes these as build args;
+# anything baked into the client JS). images.yml passes these;
 # they fall back to empty strings so the build never fails when one is unset.
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_SPORTS_URL
@@ -63,6 +63,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=8080
 
+# The full node_modules, because the Prisma CLI (used by start-web.mjs) needs
+# packages Next's tracer doesn't pick up. It comes first, from the deps stage, so
+# this large layer only changes, and is only downloaded, when dependencies do.
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
 # Standalone bundle + static assets + public + Prisma artefacts. Everything
 # is owned by the unprivileged `node` user so the process can write its
 # regeneratable banner cache (public/banners) without running as root.
@@ -76,13 +80,6 @@ COPY --from=build --chown=node:node /app/lib/pending-migrations.mjs ./lib/pendin
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/prisma.config.ts ./prisma.config.ts
 COPY --from=build --chown=node:node /app/lib/generated ./lib/generated
-# Pragmatic choice: replace the standalone-traced node_modules with the full
-# build-stage one. Prisma CLI (used by start-web.mjs)
-# has a deep web of transitive deps (effect, @prisma/config, prisma engines,
-# WASM helpers in .bin/, etc.) that Next's tracer doesn't pick up because
-# they're CLI-only. Selective copying turns into whack-a-mole; copying
-# everything bloats the image (~1.4 GB) but is reliable.
-COPY --from=build --chown=node:node /app/node_modules ./node_modules
 
 # Banner cache (public/banners/<hash>.jpg) is written at runtime; ensure the
 # dir exists and is owned by `node`. It is regeneratable — losing it on

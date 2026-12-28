@@ -1,0 +1,111 @@
+# Builds the web and worker images so the production server only downloads them.
+# Building on the server froze its disks on 28 December 2026.
+#
+# Pull requests: build and start the images, publish nothing.
+# Push to main: also publish them to ghcr.io, tagged with the commit. `latest`
+# moves only once both are published. Deploying is a separate step (DEPLOY.md §6).
+name: Images
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  REGISTRY: ghcr.io/ainikaventures
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        image: [web, worker]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: pw
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.${{ matrix.image }}
+          load: true
+          tags: ${{ env.REGISTRY }}/toplisters-${{ matrix.image }}:${{ github.sha }}
+          # Public values only: they end up in the pages every visitor downloads.
+          # Never add a secret here, the images are public.
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=https://toplisters.xyz
+            NEXT_PUBLIC_SPORTS_URL=https://sports.toplisters.xyz
+            NEXT_PUBLIC_GA_ID=G-JRTV7C6VM5
+            NEXT_PUBLIC_CLARITY_ID=wq71ep11xx
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+
+      - name: Start it against an empty database
+        env:
+          IMAGE: ${{ env.REGISTRY }}/toplisters-${{ matrix.image }}:${{ github.sha }}
+        run: |
+          run() {
+            docker run --network host \
+              -e DATABASE_URL="postgresql://postgres:pw@127.0.0.1:5432/postgres" \
+              -e REDIS_URL="redis://127.0.0.1:6379/1" \
+              -e ADMIN_USER=ci -e ADMIN_PASSWORD=ci-only "$@"
+          }
+          if [ "${{ matrix.image }}" = worker ]; then
+            run --rm "$IMAGE" npm run check:worker
+            exit
+          fi
+          run -d --name web "$IMAGE"
+          trap 'docker logs web' EXIT
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/api/health
+          for path in / /jobs /companies /terms; do
+            curl -fsS -o /dev/null "http://127.0.0.1:8080$path"
+          done
+          # The admin login must come from the running container, not the build.
+          status() { curl -s -o /dev/null -w '%{http_code}' -u "$1" http://127.0.0.1:8080/admin/queue; }
+          test "$(status admin:change-me-locally)" = 401
+          test "$(status ci:ci-only)" = 200
+
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$REGISTRY/toplisters-${{ matrix.image }}:${{ github.sha }}"
+
+  latest:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - name: Point latest at this commit
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for image in web worker; do
+            docker buildx imagetools create \
+              -t "$REGISTRY/toplisters-$image:latest" "$REGISTRY/toplisters-$image:${{ github.sha }}"
+          done
