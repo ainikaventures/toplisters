@@ -31,7 +31,13 @@ interface PageParams {
 }
 
 async function getJob(id: string) {
-  return prisma.job.findUnique({ where: { id } });
+  try {
+    return await prisma.job.findUnique({ where: { id } });
+  } catch (error) {
+    // Next's own log line doesn't say which page failed.
+    console.error(`[job page] ${id} failed to load:`, error);
+    throw error;
+  }
 }
 
 /**
