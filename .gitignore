@@ -48,3 +48,6 @@ next-env.d.ts
 
 # Playwright MCP screenshots/snapshots (may contain secrets)
 .playwright-mcp/
+
+# backfill undo files
+salary-backfill-*.ids

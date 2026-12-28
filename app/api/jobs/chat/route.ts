@@ -41,7 +41,7 @@ const TOOLS = [
           },
           location: { type: "string", description: "City or country, e.g. 'London' or 'Germany'." },
           remote: { type: "boolean", description: "Only fully-remote roles." },
-          salary_min: { type: "number", description: "Minimum annual salary." },
+          salary_min: { type: "number", description: "Minimum yearly salary in the local currency of the location's country (USD if no location)." },
           limit: { type: "number", description: "Max results to return (default 6, max 12)." },
         },
       },

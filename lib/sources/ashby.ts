@@ -2,6 +2,7 @@ import type { JobSource, NormalizedJob } from "./types";
 import type { $Enums } from "@/lib/generated/prisma/client";
 import { cleanHtml, htmlToPlainText } from "./utils";
 import { registrySlugs } from "./ats-registry";
+import { ashbySalary } from "./ats-salary";
 
 const USER_AGENT = "Toplisters/1.0 (+https://toplisters.xyz)";
 const REQUEST_GAP_MS = 250;
@@ -29,8 +30,13 @@ interface AshbySecondaryLocation {
 }
 
 interface AshbyCompensation {
-  compensationTierSummary?: string;
-  scrapeableCompensationSalarySummary?: string;
+  summaryComponents?: {
+    compensationType?: string;
+    interval?: string;
+    currencyCode?: string | null;
+    minValue?: number | null;
+    maxValue?: number | null;
+  }[];
 }
 
 interface AshbyJob {
@@ -51,6 +57,7 @@ interface AshbyJob {
   descriptionHtml?: string;
   descriptionPlain?: string;
   compensation?: AshbyCompensation;
+  shouldDisplayCompensationOnJobPostings?: boolean;
 }
 
 interface AshbyResponse {
@@ -148,10 +155,8 @@ function slugToCompanyName(slug: string): string {
  *  - descriptionPlain ships pre-rendered, so we use it as-is for FTS.
  *  - workplaceType ("Remote"/"Hybrid"/"OnSite") + isRemote (boolean) are
  *    both populated on most postings; we cross-check.
- *  - `compensation.scrapeableCompensationSalarySummary` is structured
- *    enough to parse ("€76K - €185K"), but currency symbols + K
- *    abbreviations + dash variants vary; skipped for now. The full
- *    `compensationTierSummary` shows in the description body anyway.
+ *  - `compensation.summaryComponents` carries structured pay with an
+ *    interval ("1 YEAR" / "1 HOUR"); see ashbySalary() in ats-salary.ts.
  *  - No company logo URL in the payload — Logo.dev fallback resolves
  *    by company name.
  */
@@ -232,10 +237,11 @@ class AshbySource implements JobSource {
         descriptionText: plain,
         postedDate: job.publishedAt ? new Date(job.publishedAt) : new Date(),
         closingDate: null,
-        salaryMin: null,
-        salaryMax: null,
-        salaryCurrency: null,
-        salaryPeriod: null,
+        ...ashbySalary(
+          job.shouldDisplayCompensationOnJobPostings === false
+            ? undefined
+            : job.compensation?.summaryComponents,
+        ),
         jobType: pickJobType(job.employmentType),
         workMode: pickWorkMode(job.workplaceType, job.isRemote),
         experienceLevel: "unknown",

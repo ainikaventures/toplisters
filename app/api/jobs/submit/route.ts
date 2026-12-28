@@ -6,6 +6,7 @@ import { sendEmail } from "@/lib/email";
 import { resolveCompanyLogo } from "@/lib/logos";
 import { geocode } from "@/lib/geocoding/lookup";
 import { cleanHtml, htmlToPlainText, computeDedupeHash } from "@/lib/sources/utils";
+import { SALARY_PERIODS, resolveSalary, type SalaryPeriod } from "@/lib/salary";
 import type { $Enums } from "@/lib/generated/prisma/client";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
@@ -30,10 +31,10 @@ function field(form: FormData, key: string): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
-function intOrNull(form: FormData, key: string): number | null {
+function amountOrNull(form: FormData, key: string): number | null {
   const v = field(form, key);
   if (!v) return null;
-  const n = Number.parseInt(v, 10);
+  const n = Number.parseFloat(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
@@ -93,6 +94,31 @@ export async function POST(request: NextRequest) {
   const companyDomain = field(form, "companyDomain") || null;
   const companyLogoUrl = await resolveCompanyLogo(companyName);
 
+  // Pay is optional, but amounts are only accepted with a period + currency.
+  const salaryMin = amountOrNull(form, "salaryMin");
+  const salaryMax = amountOrNull(form, "salaryMax");
+  const hasPay = salaryMin != null || salaryMax != null;
+  const salaryCurrency = field(form, "salaryCurrency").toUpperCase();
+  const salaryPeriod = field(form, "salaryPeriod") as SalaryPeriod;
+  if (hasPay && !SALARY_PERIODS.includes(salaryPeriod)) {
+    return NextResponse.json({ error: "Choose a pay period (hour, day, week, month or year)." }, { status: 400 });
+  }
+  if (hasPay && !/^[A-Z]{3}$/.test(salaryCurrency)) {
+    return NextResponse.json({ error: "Enter a 3-letter currency code, such as GBP." }, { status: 400 });
+  }
+  const salary = resolveSalary({
+    salaryMin,
+    salaryMax,
+    salaryCurrency: hasPay ? salaryCurrency : null,
+    salaryPeriod: hasPay ? salaryPeriod : null,
+    title,
+    descriptionText: description,
+    countryCode: geo?.countryCode ?? null,
+  });
+  if (hasPay && salary.salaryPeriod == null) {
+    return NextResponse.json({ error: "Check the pay: the amounts don't look right for that pay period." }, { status: 400 });
+  }
+
   const now = new Date();
   const sourceId = `user-${randomBytes(8).toString("hex")}`;
 
@@ -115,10 +141,7 @@ export async function POST(request: NextRequest) {
       descriptionText: htmlToPlainText(description),
       postedDate: now,
       lastSeenAt: now,
-      salaryMin: intOrNull(form, "salaryMin"),
-      salaryMax: intOrNull(form, "salaryMax"),
-      salaryCurrency: field(form, "salaryCurrency") || null,
-      salaryPeriod: intOrNull(form, "salaryMin") || intOrNull(form, "salaryMax") ? "yearly" : null,
+      ...salary,
       jobType: jobTypeRaw as $Enums.JobType,
       workMode: workModeRaw as $Enums.WorkMode,
       experienceLevel: "unknown",

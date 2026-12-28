@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { hasKnownSalary } from "@/lib/salary";
 import type { Job } from "@/lib/generated/prisma/client";
 import { LICENCE_FREE_SOURCES } from "@/lib/sources/licence-free";
 
@@ -90,7 +91,7 @@ function scoreJob(job: Job): number {
 
   // Salary present is a meaningful quality signal — these listings get
   // far better click-through than the "DOE" ones.
-  if (job.salaryMin || job.salaryMax) s += 5;
+  if (hasKnownSalary(job)) s += 5;
 
   // Description length proxy for "real listing vs scraped stub."
   const descLen = (job.descriptionText ?? "").length;

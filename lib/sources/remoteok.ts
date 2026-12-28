@@ -93,7 +93,8 @@ class RemoteOKSource implements JobSource {
         salaryMin: item.salary_min ?? null,
         salaryMax: item.salary_max ?? null,
         salaryCurrency: hasSalary ? "USD" : null,
-        salaryPeriod: hasSalary ? "yearly" : null,
+        // Yearly only by convention, never stated; see resolveSalary().
+        salaryPeriod: null,
         jobType: "full_time",
         workMode: "remote",
         experienceLevel: "unknown",

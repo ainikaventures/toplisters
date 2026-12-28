@@ -22,6 +22,8 @@ export interface NormalizedJob {
   salaryMin: number | null;
   salaryMax: number | null;
   salaryCurrency: string | null;
+  /** Only a period the source itself states; null otherwise. Never infer one
+   *  here — the pipeline calls resolveSalary() (lib/salary.ts). */
   salaryPeriod: $Enums.SalaryPeriod | null;
   jobType: $Enums.JobType;
   workMode: $Enums.WorkMode;

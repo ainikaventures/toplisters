@@ -2,6 +2,7 @@ import type { JobSource, NormalizedJob } from "./types";
 import type { $Enums } from "@/lib/generated/prisma/client";
 import { cleanHtml, htmlToPlainText } from "./utils";
 import { registrySlugs } from "./ats-registry";
+import { greenhouseSalary, type GreenhousePayRange } from "./ats-salary";
 
 const USER_AGENT = "Toplisters/1.0 (+https://toplisters.xyz)";
 const REQUEST_GAP_MS = 250;
@@ -38,6 +39,7 @@ interface GhJob {
   departments?: { name?: string }[];
   metadata?: GhMetadata[];
   requisition_id?: string | null;
+  pay_input_ranges?: GreenhousePayRange[];
 }
 
 interface GhResponse {
@@ -119,7 +121,8 @@ function pickWorkMode(metadata: GhMetadata[] | undefined): $Enums.WorkMode {
  *  - `absolute_url` is the canonical apply URL; Greenhouse appends a tracking
  *    `gh_jid` parameter that the employer's ATS uses for attribution. Pass
  *    through unmodified.
- *  - No salary fields in the API; the description sometimes mentions ranges.
+ *  - `pay_input_ranges` (pay_transparency=true) has amounts plus a free-text
+ *    title such as "Annual Salary:"; see greenhouseSalary() in ats-salary.ts.
  *  - No company logo URL either; pipeline's Logo.dev fallback resolves by name.
  */
 class GreenhouseSource implements JobSource {
@@ -138,7 +141,7 @@ class GreenhouseSource implements JobSource {
     for (const slug of slugs) {
       try {
         const response = await fetch(
-          `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`,
+          `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true&pay_transparency=true`,
           {
             headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
           },
@@ -198,10 +201,7 @@ class GreenhouseSource implements JobSource {
             ? new Date(job.updated_at)
             : new Date(),
         closingDate: null,
-        salaryMin: null,
-        salaryMax: null,
-        salaryCurrency: null,
-        salaryPeriod: null,
+        ...greenhouseSalary(job.pay_input_ranges),
         // Greenhouse rarely surfaces a clean job-type signal; default to
         // full_time and let outliers be wrong rather than misread metadata.
         jobType: "full_time",

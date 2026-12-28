@@ -22,6 +22,7 @@ import { visaSponsorLabel, detectVisaSponsorshipDetail } from "@/lib/classify/vi
 import { detectFitFlags } from "@/lib/classify/fitflags";
 import { computeVisaPathways } from "@/lib/classify/visa-pathways";
 import { slugify } from "@/lib/slug";
+import { SALARY_PERIODS, annualUsd, filterCurrency, hasKnownSalary } from "@/lib/salary";
 
 export const dynamic = "force-dynamic";
 
@@ -166,8 +167,8 @@ export async function GET(request: Request): Promise<NextResponse> {
   let salaryPeriod: string | null = null;
   const periodRaw = sp.get("salary_period")?.trim().toLowerCase();
   if (periodRaw) {
-    if (!["hourly", "daily", "monthly", "yearly"].includes(periodRaw)) {
-      return err(400, "salary_period must be hourly|daily|monthly|yearly", headers);
+    if (!(SALARY_PERIODS as readonly string[]).includes(periodRaw)) {
+      return err(400, "salary_period must be hourly|daily|weekly|monthly|yearly", headers);
     }
     salaryPeriod = periodRaw;
   }
@@ -269,12 +270,14 @@ export async function GET(request: Request): Promise<NextResponse> {
       Prisma.sql`${EARTH_RADIUS_MI} * 2 * asin(sqrt(power(sin(radians(lat - ${near.lat}) / 2), 2) + cos(radians(${near.lat})) * cos(radians(lat)) * power(sin(radians(lng - ${near.lng}) / 2), 2))) <= ${radiusMi}`,
     );
   }
-  // Salary floor: keep jobs whose known salary clears the floor (unknown-salary
-  // rows are excluded when a floor is set). Optionally constrain the period.
+  // Salary floor, read as pay per `salary_period` (yearly by default) in the
+  // `country` currency (USD without one) and compared on yearly equivalents.
+  // Jobs without a known salary are excluded when a floor is set.
   if (salaryFloor != null) {
-    cond.push(Prisma.sql`(salary_max >= ${salaryFloor} OR salary_min >= ${salaryFloor})`);
+    const floorUsd = annualUsd(salaryFloor, filterCurrency(countryCode), salaryPeriod ?? "yearly");
+    cond.push(Prisma.sql`pay_annual_usd_max >= ${floorUsd}`);
   }
-  if (salaryPeriod) cond.push(Prisma.sql`salary_period::text = ${salaryPeriod}`);
+  if (salaryPeriod) cond.push(Prisma.sql`pay_period::text = ${salaryPeriod}`);
   const whereSql = Prisma.join(cond, " AND ");
 
   // ── Count + page of ids, then materialise typed rows in order ──
@@ -299,7 +302,7 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   const items = jobs.map((j) => {
     const st = sourceType(j.source);
-    const hasSalary = j.salaryMin != null || j.salaryMax != null;
+    const hasSalary = hasKnownSalary(j);
     // Visa sponsorship: prefer the stored column (drives the ?visa_sponsor
     // filter); fall back to a fresh parse for rows not yet classified, and
     // pull the supporting sentence from the description as evidence.

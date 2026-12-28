@@ -86,7 +86,7 @@ revoke with `npm run apikey -- revoke <prefix>`). Missing/invalid → `401`.
 | `country` | Country name or ISO-2 (`United Kingdom`, `GB`) |
 | `remote` | `true` \| `false` |
 | `near` + `radius_mi` | Geo gate: `near=lat,lng` (e.g. `52.4068,-1.5197`) + radius in miles. Candidate-agnostic — no baked-in origin |
-| `salary_min` + `salary_period` | Salary floor (integer) + optional period (`hourly`\|`daily`\|`monthly`\|`yearly`). Floor excludes unknown-salary rows |
+| `salary_min` + `salary_period` | Salary floor (integer) per `salary_period` (`hourly`\|`daily`\|`weekly`\|`monthly`\|`yearly`; default yearly), in the `country` currency (USD without one). Compared on yearly equivalents. `salary_period` also limits results to jobs paid that way. Excludes jobs with no known salary |
 | `source_type` | `direct` (employer/ATS apply link) \| `aggregator` (provider wrapper) |
 | `visa_sponsor` | `offered` \| `not_offered` \| `unknown` — parsed from the description |
 | `licensed_sponsor` | `true` \| `false` — employer is on the UK Register of Licensed Sponsors (Workers). `true` is a positive signal; on the register ≠ guaranteed for a given role, but NOT on it ⇒ can't sponsor (reliable negative) |
@@ -129,7 +129,7 @@ true|false|null}` — freedom-oriented schemes for the job's country),
 (`relocation_required` | `language_gated` | `clearance_required`),
 `salary_normalized` (`{min,max,currency:"USD",period:"yearly"}` or null),
 `posted_at`, `salary`
-(`{min, max, currency, period}` or null), `salary_display` (string),
+(`{min, max, currency, period}`, or null when the pay period is unknown), `salary_display` (string),
 `description`, `description_html`, `description_snippet`. Top-level
 `next_cursor` is null (pagination is page-based).
 

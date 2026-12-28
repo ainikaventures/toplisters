@@ -12,6 +12,7 @@ const EMPLOYMENT_TYPE: Record<string, string> = {
 const SALARY_UNIT: Record<string, string> = {
   hourly: "HOUR",
   daily: "DAY",
+  weekly: "WEEK",
   monthly: "MONTH",
   yearly: "YEAR",
 };
