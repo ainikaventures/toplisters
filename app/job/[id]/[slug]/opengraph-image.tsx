@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { prisma } from "@/lib/db";
 import { locationLabel, salaryLabel, workModeLabel } from "@/lib/format";
 import { logoDataUri, OG_SIZE, ogOptions } from "@/lib/og/brand";
+import { hasPage } from "@/lib/jobs/archive-rules";
 import { GoneCard, JobCard } from "@/lib/og/cards";
 
 /**
@@ -26,6 +27,9 @@ export default async function JobOgImage({
   const job = await prisma.job.findUnique({
     where: { id },
     select: {
+      isActive: true,
+      moderationStatus: true,
+      source: true,
       title: true,
       companyName: true,
       companyLogoUrl: true,
@@ -42,7 +46,7 @@ export default async function JobOgImage({
   // Fallback: render a generic card when the job's been removed. Avoids
   // a 404 from the crawler, which some platforms display as a broken
   // preview rather than falling back to the site OG.
-  if (!job) return new ImageResponse(<GoneCard />, await ogOptions());
+  if (!job || !hasPage(job)) return new ImageResponse(<GoneCard />, await ogOptions());
 
   const [logo, options] = await Promise.all([logoDataUri(job.companyLogoUrl), ogOptions()]);
   return new ImageResponse(

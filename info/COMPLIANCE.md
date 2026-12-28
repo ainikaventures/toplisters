@@ -53,8 +53,10 @@ TailWright (separate paid auto-apply product, tailwright.com) may consume
   provider's mandated wording / link behavior (default is "via {Name}" →
   apply URL, `nofollow`). The `/sources` table uses the plain
   `JobSource.attribution` string.
-- **Bounded retention.** Jobs not re-seen for 30 days are set
-  `isActive=false` (`lib/jobs/stale.ts`); soft-delete keeps analytics.
+- **Bounded retention.** A job is archived 60 days after it first went live
+  here, or sooner if it closes at its source, its closing date passes, or a
+  partial feed hasn't returned it for 30 days (`lib/jobs/archive-rules.ts`).
+  See "Keeping closed jobs" below.
 - **Per-source kill-switch.** `DISABLE_SOURCE_<NAME>=1` disables any
   source instantly without a deploy.
 
@@ -78,6 +80,20 @@ Default render for any source without a special case: **"via {displayName}"
 → apply URL, `rel="noopener nofollow"`**. Adzuna and RemoteOK are the only
 special cases in `attribution.ts` (their terms mandate a specific
 label / a follow link, respectively).
+
+## Keeping closed jobs
+
+An archived job keeps its page, marked "No longer accepting applications",
+unless the source's terms forbid it. Terms read on 2026-12-28:
+
+| Provider | What the terms say | What we do |
+|---|---|---|
+| **Adzuna** | "Listings you show as live must be refreshed regularly, and closed jobs removed." On termination: "immediately remove all insertion codes and data acquired from Adzuna". | Page removed at once; advert text and pay erased after 7 days (`NO_ARCHIVE_SOURCES`). |
+| **Jooble, Remotive, RemoteOK, Arbeitnow** | Nothing about closed jobs in the terms or API notes we could read. | Archived page kept. |
+| **Reed, Findwork, The Muse** | **Not checked:** the pages could not be read automatically. Check the agreements from the API accounts. | Archived page kept for now. |
+| **Greenhouse, Lever, Ashby and other employer feeds** | Not reviewed for this. | Archived page kept. |
+
+To stop keeping a source's closed jobs, add it to `NO_ARCHIVE_SOURCES`.
 
 ## Known risks / to revisit
 

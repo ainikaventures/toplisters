@@ -1,7 +1,7 @@
 import { pickLocation } from "@/lib/geocoding/parse";
 import type { JobSource, NormalizedJob } from "./types";
 import type { $Enums } from "@/lib/generated/prisma/client";
-import { cleanHtml, htmlToPlainText } from "./utils";
+import { boardIds, cleanHtml, htmlToPlainText } from "./utils";
 import { registrySlugs } from "./ats-registry";
 import { greenhouseSalary, type GreenhousePayRange } from "./ats-salary";
 
@@ -166,6 +166,10 @@ class GreenhouseSource implements JobSource {
     return { items } satisfies FetchPayload;
   }
 
+  boards(raw: unknown): Map<string, string[]> {
+    return boardIds((raw as FetchPayload | null)?.items);
+  }
+
   normalize(raw: unknown): NormalizedJob[] {
     const root = raw as FetchPayload | null;
     const items = root?.items;
@@ -183,6 +187,7 @@ class GreenhouseSource implements JobSource {
       out.push({
         source: this.name,
         sourceId: String(job.id),
+        board: slug,
         title: job.title.trim(),
         companyName,
         // The board slug is a stable hint; not a real domain but the

@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import { slugify } from "@/lib/slug";
 import { jobTypeLabel, locationLabel, salaryLabel, relativeTime } from "@/lib/format";
 import { LocationBadge } from "@/app/_components/LocationBadge";
+import { hasPage, timeOnSite } from "@/lib/jobs/archive-rules";
+import { ArchivedNotice } from "./_components/ArchivedNotice";
 import { getSource, jobAttribution } from "@/lib/sources";
 import { HeroBanner } from "./_components/HeroBanner";
 import { ApplyButton } from "./_components/ApplyButton";
@@ -33,7 +35,8 @@ interface PageParams {
 }
 
 async function getJob(id: string) {
-  return prisma.job.findUnique({ where: { id } });
+  const job = await prisma.job.findUnique({ where: { id } });
+  return job && hasPage(job) ? job : null;
 }
 
 /**
@@ -127,6 +130,7 @@ export async function generateMetadata({
     title: `${job.title} — ${job.companyName}`,
     description,
     alternates: { canonical },
+    ...(job.isActive ? {} : { robots: { index: false } }),
     openGraph: pageOpenGraph({
       title: `${job.title} at ${job.companyName}`,
       description,
@@ -207,6 +211,7 @@ export default async function JobDetailPage({
           {salary ? <span>{salary}</span> : null}
           {jobTypeLabel(job.jobType) ? <span>{jobTypeLabel(job.jobType)}</span> : null}
           <span>Posted {relativeTime(job.postedDate)}</span>
+          {job.isActive ? <span>{timeOnSite(job)}</span> : null}
           {job.closingDate ? (
             <span>
               Closes {job.closingDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
@@ -220,13 +225,17 @@ export default async function JobDetailPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
-          <ApplyButton
-            jobId={job.id}
-            company={job.companyName}
-            city={job.city}
-            countryCode={job.countryCode}
-            isRemote={job.workMode === "remote"}
-          />
+          {job.isActive ? (
+            <ApplyButton
+              jobId={job.id}
+              company={job.companyName}
+              city={job.city}
+              countryCode={job.countryCode}
+              isRemote={job.workMode === "remote"}
+            />
+          ) : (
+            <ArchivedNotice reason={job.archiveReason} />
+          )}
           {attribution ? (
             <span className="text-xs text-foreground/50">
               {attribution.before}

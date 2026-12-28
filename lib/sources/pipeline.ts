@@ -9,6 +9,8 @@ import { visaColumns } from "@/lib/classify/visa";
 import { repeatColumns } from "@/lib/jobs/repeats";
 import { computeDedupeHash } from "./utils";
 import { sourceType } from "@/lib/api/sources";
+import { recordFetch } from "@/lib/jobs/archive";
+import { importState } from "@/lib/jobs/archive-rules";
 import type { JobSource, NormalizedJob } from "./types";
 
 const UNKNOWN_COUNTRY = "ZZ";
@@ -31,7 +33,7 @@ export interface RunOptions {
  *  - `lib/jobs/aggregate.ts` (BullMQ scheduled worker)
  *
  * Cross-source dedupe is by `dedupe_hash`; an existing match (regardless of
- * source) just bumps `lastSeenAt` + reactivates. Same-source idempotency is
+ * source) bumps `lastSeenAt`; importState() decides if it may be live. Same-source idempotency is
  * handled by upserting on the (source, source_id) composite unique.
  */
 export async function runAggregation(
@@ -54,6 +56,9 @@ export async function runAggregation(
   for (const job of slice) {
     await processJob(source.name, job, now, stats);
   }
+
+  // A limited run hasn't looked at every job, so it can't say what is missing.
+  if (!options.limit) await recordFetch(source.name, normalized.length, source.boards?.(raw), now);
 
   return stats;
 }
@@ -140,6 +145,17 @@ async function processJob(
     // source, apply link, and description — don't let the wrapper clobber them.
     const protectDirect = existingDirect && !incomingDirect;
 
+    // An aggregator's old copy must not keep an employer's closed job alive.
+    const boardDecides = protectDirect && byHash.board != null;
+    const closingDate = protectDirect ? byHash.closingDate : job.closingDate ?? byHash.closingDate;
+    const state = boardDecides ? {} : importState({ ...byHash, closingDate }, now);
+    // Stays archived, or is still waiting for review: leave its content alone.
+    if (!byHash.isActive && !("isActive" in state)) {
+      if (!boardDecides) await prisma.job.update({ where: { id: byHash.id }, data: { lastSeenAt: now } });
+      stats.updated++;
+      return;
+    }
+
     // Adopt the direct source's identity on an upgrade so it owns the row —
     // unless a row already holds (source, sourceId) (a rare hash-drift case),
     // which would collide on the unique constraint. Then keep the direct apply
@@ -166,6 +182,7 @@ async function processJob(
     const incomingType = jobTypeFor(descriptionText);
     const jobType =
       protectDirect || (byHash.source !== sourceName && incomingType === "unknown") ? byHash.jobType : incomingType;
+    const ownsRow = adopt || byHash.source === sourceName;
     const place = { countryCode: geo.countryCode ?? UNKNOWN_COUNTRY, city: geo.city, locationText: job.locationText };
     const repeats = await repeatColumns(
       {
@@ -207,8 +224,9 @@ async function processJob(
         city: geo.city,
         lat: geo.lat,
         lng: geo.lng,
-        lastSeenAt: now,
-        isActive: true,
+        closingDate,
+        ...(ownsRow ? { board: job.board ?? null } : {}),
+        ...(boardDecides ? {} : { lastSeenAt: now, missedFetches: 0, ...state }),
       },
     });
     stats.updated++;
@@ -220,8 +238,18 @@ async function processJob(
   const bySource = { source_sourceId: { source: sourceName, sourceId: job.sourceId } };
   const existing = await prisma.job.findUnique({
     where: bySource,
-    select: { id: true, repeatKey: true, groupId: true, descriptionText: true, experienceLevel: true },
+    select: {
+      id: true, repeatKey: true, groupId: true, descriptionText: true, experienceLevel: true,
+      isActive: true, moderationStatus: true, archiveReason: true, firstSeenAt: true, createdAt: true, closingDate: true,
+    },
   });
+  const closingDate = job.closingDate ?? existing?.closingDate;
+  const state = existing ? importState({ ...existing, closingDate: closingDate ?? null }, now) : {};
+  if (existing && !existing.isActive && !("isActive" in state)) {
+    await prisma.job.update({ where: { id: existing.id }, data: { lastSeenAt: now } });
+    stats.updated++;
+    return;
+  }
   const repeats = await repeatColumns(
     {
       ...job,
@@ -277,8 +305,11 @@ async function processJob(
       lat: geo.lat,
       lng: geo.lng,
       dedupeHash,
+      closingDate,
+      board: job.board ?? null,
       lastSeenAt: now,
-      isActive: true,
+      missedFetches: 0,
+      ...state,
     },
   });
   stats.inserted++;

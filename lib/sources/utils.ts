@@ -63,3 +63,16 @@ export function htmlToPlainText(html: string | null | undefined): string {
     ],
   }).trim();
 }
+
+/** Job ids per company board. A failed or empty board has no entry. */
+export function boardIds(items: { slug: string; job: { id?: string | number } }[] | undefined): Map<string, string[]> {
+  const boards = new Map<string, string[]>();
+  for (const { slug, job } of items ?? []) {
+    if (job.id) {
+      const ids = boards.get(slug);
+      if (ids) ids.push(String(job.id));
+      else boards.set(slug, [String(job.id)]);
+    }
+  }
+  return boards;
+}

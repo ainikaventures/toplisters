@@ -56,7 +56,7 @@ overridable with `INTERVAL_MIN_<SOURCE>` env vars.
 | Task | Cadence (UTC) | Worker job | Equivalent one-shot command |
 |---|---|---|---|
 | Aggregate each source | every 60–90 min, staggered | `aggregate:<source>` | `npm run source -- <source>` (runs the full fetch→normalize→geocode→dedupe→upsert pipeline once) or `npm run enqueue -- <source>` (hands one job to a running worker) |
-| Mark stale jobs inactive | daily 03:15 | `maintenance:mark-stale` | `npm run enqueue -- mark-stale` |
+| Archive old and closed jobs (does nothing until `npm run archive-jobs -- --apply` has been run once) | every 6 hours from 03:15 | `maintenance:mark-stale` | `npm run enqueue -- mark-stale` |
 | Email digests | daily 09:00 | `maintenance:send-digests` | `npm run send-digests` |
 | Social auto-posting | 08:30, 12:30, 17:30 | `maintenance:post-to-social` | `npm run post-to-social` (`-- --dry` to preview) |
 
@@ -67,7 +67,7 @@ scheduler), use these cron expressions to match the above:
 ```
 # every 90 min — aggregate (loop your enabled sources, or call the worker once)
 */90 * * * *   npm run source -- remoteok   # repeat per source, or script the loop
-15 3   * * *   npm run enqueue -- mark-stale
+15 3,9,15,21 * * * npm run enqueue -- mark-stale
 0  9   * * *   npm run send-digests
 30 8,12,17 * * * npm run post-to-social
 ```
