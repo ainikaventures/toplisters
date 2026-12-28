@@ -401,7 +401,7 @@ gunzip -c toplisters.sql.gz | psql "$NEW_DATABASE_URL"
 The previous deploy path — `deploy.sh` (git pull → build → migrate → roll
 containers) driven by `.github/workflows/deploy.yml` over SSH, with **Caddy**
 terminating TLS and **Postgres/Redis** as compose services in
-`docker/docker-compose.prod.yml` — is **no longer used**. Coolify git-push
+`docker/docker-compose.prod.yml` — is **no longer used**. §6
 replaces all of it.
 
 Removed in this migration: `docker/Caddyfile`, `docker/docker-compose.prod.yml`,
