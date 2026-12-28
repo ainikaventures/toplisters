@@ -57,6 +57,8 @@ overridable with `INTERVAL_MIN_<SOURCE>` env vars.
 |---|---|---|---|
 | Aggregate each source | every 60–90 min, staggered | `aggregate:<source>` | `npm run source -- <source>` (runs the full fetch→normalize→geocode→dedupe→upsert pipeline once) or `npm run enqueue -- <source>` (hands one job to a running worker) |
 | Mark stale jobs inactive | daily 03:15 | `maintenance:mark-stale` | `npm run enqueue -- mark-stale` |
+| Find UK employers in every county (Reed) and check the sponsor register | Sundays 01:00 | `maintenance:find-uk-companies` | `npm run uk-companies -- find`, then `-- sponsors` |
+| Find company websites and careers pages, 400 at a time | every 3 hours from 01:50 | `maintenance:find-company-websites` | `npm run uk-companies -- websites` |
 | Email digests | daily 09:00 | `maintenance:send-digests` | `npm run send-digests` |
 | Social auto-posting | 08:30, 12:30, 17:30 | `maintenance:post-to-social` | `npm run post-to-social` (`-- --dry` to preview) |
 

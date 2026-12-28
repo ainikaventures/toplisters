@@ -29,6 +29,7 @@
     "visa-pathways:refresh": "tsx scripts/recompute-visa-pathways.ts",
     "discover-ats": "tsx scripts/discover-ats.ts",
     "rebuild-companies": "tsx scripts/rebuild-companies.ts",
+    "uk-companies": "tsx scripts/uk-companies.ts",
     "direct-coverage": "tsx scripts/direct-coverage.ts",
     "scrape-park": "tsx scripts/scrape-park.ts",
     "discover-country": "tsx scripts/discover-country.ts",

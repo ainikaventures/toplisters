@@ -115,6 +115,21 @@ export async function registerSchedules(): Promise<void> {
   );
   summary.push({ id: "maintenance:rebuild-companies", everyMin: 24 * 60 });
 
+  // UK company profiles: new employers from every county each Sunday, and the
+  // next batch of company websites every three hours, away from other tasks.
+  await maintenanceQueue.upsertJobScheduler(
+    "maintenance:find-uk-companies",
+    { pattern: "0 1 * * 0" },
+    { name: "find-uk-companies" },
+  );
+  summary.push({ id: "maintenance:find-uk-companies", everyMin: 7 * 24 * 60 });
+  await maintenanceQueue.upsertJobScheduler(
+    "maintenance:find-company-websites",
+    { pattern: "50 1-22/3 * * *" },
+    { name: "find-company-websites" },
+  );
+  summary.push({ id: "maintenance:find-company-websites", everyMin: 3 * 60 });
+
   // Daily UK Licensed-Sponsor refresh at 05:30 UTC — gov.uk republishes the
   // register on business mornings, so we pick it up after. Re-tags every
   // active GB employer (Task 8). Safe to run repeatedly (idempotent).
