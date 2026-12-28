@@ -1,6 +1,6 @@
 import type { Job } from "@/lib/generated/prisma/client";
 import { detectVisaSponsorshipDetail } from "@/lib/classify/visa";
-import { CLAIM_LABEL, countryBadge, restrictedLabel } from "@/lib/classify/visa-labels";
+import { CLAIM_LABEL, restrictedLabel } from "@/lib/classify/visa-labels";
 import type { VisaPathway } from "@/lib/classify/visa-pathways";
 
 const SHORT: Record<string, string> = {
@@ -20,7 +20,8 @@ function flagEmoji(cc: string | null): string {
     .replace(/[A-Z]/g, (c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
-/** Visa route that exists in the country. Not a claim about the job. */
+/** Visa route that exists in the country. Not a claim about the job, so it is
+ *  shown on the job page only, never on cards. */
 export function CountryBadge({ pathway, countryCode }: { pathway: VisaPathway; countryCode: string }) {
   const high = pathway.freedom === "high";
   return (
@@ -45,7 +46,6 @@ export function CountryBadge({ pathway, countryCode }: { pathway: VisaPathway; c
 export function VisaLabels({ job }: { job: Job }) {
   const { claim } = detectVisaSponsorshipDetail(job.descriptionText);
   const restricted = restrictedLabel(job, claim);
-  const badge = countryBadge(job, claim);
   return (
     <>
       {claim === "offered" ? (
@@ -59,11 +59,6 @@ export function VisaLabels({ job }: { job: Job }) {
       ) : null}
       {restricted ? (
         <li className={`${PILL} border-foreground/15 bg-muted text-foreground/70`}>{restricted}</li>
-      ) : null}
-      {badge ? (
-        <li className="relative z-10">
-          <CountryBadge pathway={badge} countryCode={job.countryCode} />
-        </li>
       ) : null}
     </>
   );

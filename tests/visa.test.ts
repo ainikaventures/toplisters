@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyVisaSentence, detectVisaSponsorshipDetail, findUnclearVisaSentences, restrictedRole, visaColumns } from "../lib/classify/visa";
 import { highlightEvidence } from "../lib/classify/visa-highlight";
-import { countryBadge, restrictedLabel, showLicence } from "../lib/classify/visa-labels";
+import { countryBadge, restrictedLabel, showLicence, storedOfferLabel } from "../lib/classify/visa-labels";
 import { computeVisaPathways } from "../lib/classify/visa-pathways";
 import type { Job } from "../lib/generated/prisma/client";
 
@@ -134,4 +134,12 @@ test("highlight colours are readable in light and dark mode", async () => {
     const [hi, lo] = [lum(bg), lum(fg)].sort((a, b) => b - a);
     assert.ok((hi + 0.05) / (lo + 0.05) >= 7, `${bg} on ${fg}`);
   }
+});
+
+test("lists claim an offer only with the advert's own sentence", () => {
+  const cols = { visaSponsorship: true, visaConditional: false, visaEvidence: "We offer visa sponsorship." };
+  assert.equal(storedOfferLabel(cols), "Visa sponsorship offered");
+  assert.equal(storedOfferLabel({ ...cols, visaEvidence: null }), null);
+  assert.equal(storedOfferLabel({ ...cols, visaSponsorship: null, visaConditional: true }), "Visa sponsorship for some roles");
+  assert.equal(storedOfferLabel({ ...cols, visaSponsorship: false }), null);
 });

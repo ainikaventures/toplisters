@@ -203,9 +203,13 @@ filters need the backfill. After the deploy:
 3. `npm run visa-pathways:refresh`, then `npm run rebuild-companies`.
 4. `npm run visa-review -- sample`: 50 labelled UK jobs to check by hand.
 
-Now and then, run the sweep at `/admin/visa` (or `npm run visa-review -- sweep`)
-and add common unread phrasings to `lib/classify/visa.ts` with a test. Job
-seekers' reports are on the same page.
+Now and then, run `npm run visa-review -- sweep` and add common unread phrasings
+to `lib/classify/visa.ts` with a test. `npm run visa-review -- reports` lists job
+seekers' reports; `-- resolve <id>` closes one.
+
+The Telegram bot's visa search uses the same stored columns, so it returns only
+newly imported jobs until step 2. Run `npm run telegram:setup` once after the
+deploy to refresh the command description.
 
 ### Recruiter inbox setup (send + receive email)
 

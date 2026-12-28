@@ -10,6 +10,15 @@ export const CLAIM_LABEL: Record<Exclude<VisaClaim, "unknown">, string> = {
   rightToWork: "Right to work required",
 };
 
+/** Claim from the stored columns, for lists that don't load the advert.
+ *  "Offered" needs the advert's own sentence, as in the site's filter. */
+export function storedOfferLabel(
+  job: Pick<Job, "visaSponsorship" | "visaConditional" | "visaEvidence">,
+): string | null {
+  if (job.visaSponsorship && job.visaEvidence) return CLAIM_LABEL.offered;
+  return job.visaConditional ? CLAIM_LABEL.conditional : null;
+}
+
 /** Said about UK roles where sponsorship is unusual and the advert is silent. */
 export function restrictedLabel(job: Job, claim: VisaClaim): string | null {
   if (job.countryCode !== "GB" || claim !== "unknown") return null;

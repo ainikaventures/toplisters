@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { slugify } from "@/lib/slug";
 import { locationLabel, salaryLabel, relativeTime } from "@/lib/format";
+import { LocationBadge } from "@/app/_components/LocationBadge";
 import { getSource, jobAttribution } from "@/lib/sources";
 import { HeroBanner } from "./_components/HeroBanner";
 import { ApplyButton } from "./_components/ApplyButton";
@@ -152,7 +153,6 @@ export default async function JobDetailPage({
   const source = getSource(job.source);
   const attribution = source ? jobAttribution(job, source.displayName) : null;
   const salary = salaryLabel(job);
-  const location = locationLabel({ city: job.city, countryCode: job.countryCode });
   const visa = detectVisaSponsorshipDetail(job.descriptionText);
   const similar = await fetchSimilarJobs(job);
 
@@ -200,7 +200,8 @@ export default async function JobDetailPage({
         </h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground/70">
           <span className="font-medium text-foreground">{job.companyName}</span>
-          <span>{location}</span>
+          {job.city ? <span>{job.city}</span> : null}
+          <LocationBadge countryCode={job.countryCode} />
           {salary ? <span>{salary}</span> : null}
           <span>Posted {relativeTime(job.postedDate)}</span>
           {job.workMode !== "unknown" ? (

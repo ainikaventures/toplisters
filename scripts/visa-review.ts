@@ -1,11 +1,14 @@
 /**
- * Review visa labels. Read-only.
+ * Review visa labels. Read-only, except "resolve".
  *   npm run visa-review -- sample   # 50 random labelled UK jobs, as CSV
  *   npm run visa-review -- sweep    # unread visa phrasings, most common first
+ *   npm run visa-review -- reports  # open reports from job seekers
+ *   npm run visa-review -- resolve <report id>
  */
 import "dotenv/config";
 import { prisma } from "../lib/db";
 import { Prisma } from "../lib/generated/prisma/client";
+import { VISA_REPORT_REASONS } from "../lib/classify/visa-report";
 import { sweepVisaPhrases } from "../lib/classify/visa-sweep";
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://toplisters.xyz").replace(/\/$/, "");
@@ -30,8 +33,29 @@ async function main() {
     for (const r of rows) {
       console.log([`${SITE}/job/${r.id}`, r.title, r.company_name, r.label, r.visa_evidence, ""].map(csv).join(","));
     }
+  } else if (mode === "reports") {
+    const reports = await prisma.visaReport.findMany({
+      where: { resolvedAt: null },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: { job: { select: { title: true, companyName: true } } },
+    });
+    console.log(`${reports.length} open reports (newest 50 at most)\n`);
+    for (const r of reports) {
+      console.log(`${r.id}  ${r.job.title} (${r.job.companyName})`);
+      console.log(`  ${VISA_REPORT_REASONS[r.reason] ?? r.reason}; page said: ${r.shownClaim}`);
+      // JSON quoting keeps control characters typed by strangers off the terminal.
+      if (r.details) console.log(`  ${JSON.stringify(r.details)}`);
+      console.log(`  ${SITE}/job/${r.jobId}\n`);
+    }
+  } else if (mode === "resolve") {
+    const { count } = await prisma.visaReport.updateMany({
+      where: { id: process.argv[3] ?? "", resolvedAt: null },
+      data: { resolvedAt: new Date() },
+    });
+    console.log(count ? "Marked as checked." : "No open report with that id.");
   } else {
-    throw new Error("Use: npm run visa-review -- sample | sweep");
+    throw new Error("Use: npm run visa-review -- sample | sweep | reports | resolve <id>");
   }
 }
 
