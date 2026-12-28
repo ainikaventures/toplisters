@@ -6,6 +6,7 @@ import { sendEmail } from "@/lib/email";
 import { resolveCompanyLogo } from "@/lib/logos";
 import { geocode } from "@/lib/geocoding/lookup";
 import { cleanHtml, htmlToPlainText, computeDedupeHash } from "@/lib/sources/utils";
+import { visaColumns } from "@/lib/classify/visa";
 import { SALARY_PERIODS, resolveSalary, type SalaryPeriod } from "@/lib/salary";
 import type { $Enums } from "@/lib/generated/prisma/client";
 
@@ -142,6 +143,7 @@ export async function POST(request: NextRequest) {
       postedDate: now,
       lastSeenAt: now,
       ...salary,
+      ...visaColumns(description),
       jobType: jobTypeRaw as $Enums.JobType,
       workMode: workModeRaw as $Enums.WorkMode,
       experienceLevel: "unknown",

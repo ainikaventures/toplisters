@@ -4,7 +4,7 @@ import { resolveCompanyLogo } from "@/lib/logos";
 import { classifyCollar } from "@/lib/classify/collar";
 import { classifyCategory } from "@/lib/classify/category";
 import { resolveSalary } from "@/lib/salary";
-import { detectVisaSponsorship } from "@/lib/classify/visa";
+import { visaColumns } from "@/lib/classify/visa";
 import { computeDedupeHash } from "./utils";
 import { sourceType } from "@/lib/api/sources";
 import type { JobSource, NormalizedJob } from "./types";
@@ -100,10 +100,6 @@ async function processJob(
   // the analytics/category facets don't fragment into a big "Other" bucket.
   const category = classifyCategory({ title: job.title, category: job.category });
 
-  // Visa-sponsorship signal parsed from the description (offered/not/unknown),
-  // stored in the visaSponsorship boolean. Prefer a non-null adapter hint.
-  const visaSponsorship = job.visaSponsorship ?? detectVisaSponsorship(job.descriptionText);
-
   // Salary: only shown when the source or the advert states the pay period.
   const salaryFor = (descriptionText: string) =>
     resolveSalary({ ...job, descriptionText, countryCode: geo.countryCode });
@@ -179,7 +175,8 @@ async function processJob(
         benefits: job.benefits,
         collarType,
         category,
-        visaSponsorship,
+        // Same text we keep, so the evidence is always on the page.
+        ...visaColumns(descriptionText),
         countryCode: geo.countryCode ?? UNKNOWN_COUNTRY,
         region: geo.region,
         city: geo.city,
@@ -201,7 +198,7 @@ async function processJob(
       ...salary,
       collarType,
       category,
-      visaSponsorship,
+      ...visaColumns(job.descriptionText),
       companyLogoUrl,
       countryCode: geo.countryCode ?? UNKNOWN_COUNTRY,
       region: geo.region,
@@ -226,7 +223,7 @@ async function processJob(
       benefits: job.benefits,
       collarType,
       category,
-      visaSponsorship,
+      ...visaColumns(job.descriptionText),
       countryCode: geo.countryCode ?? UNKNOWN_COUNTRY,
       region: geo.region,
       city: geo.city,

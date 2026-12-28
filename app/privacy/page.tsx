@@ -84,6 +84,16 @@ export default function PrivacyPage() {
           live (or is rejected). No marketing.
         </p>
 
+        <h2 className="mt-10 text-lg font-semibold">
+          Reporting wrong visa information
+        </h2>
+        <p className="mt-3">
+          A report stores the job, the reason you chose and any details you
+          type. It isn&apos;t linked to you. To limit abuse we keep a hashed
+          copy of your IP address for up to 24 hours, separately from the
+          report.
+        </p>
+
         <h2 className="mt-10 text-lg font-semibold">Your controls</h2>
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-foreground/80">
           <li>

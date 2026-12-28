@@ -10,7 +10,7 @@ import {
   excerpt,
 } from "@/lib/format";
 import { slugify } from "@/lib/slug";
-import { VisaPathwayBadge } from "./VisaPathwayBadge";
+import { VisaLabels } from "./VisaLabels";
 
 /**
  * Text-rich, always-visible job row — the standard listing card across the
@@ -72,25 +72,17 @@ export function JobListItem({ job }: { job: Job }) {
           </p>
         ) : null}
 
-        {tags.length > 0 ? (
-          <ul className="mt-2 flex flex-wrap items-center gap-1.5">
-            {tags.map((t) => (
-              <li
-                key={t}
-                className="rounded-full border border-foreground/10 bg-muted px-2 py-0.5 text-xs text-foreground/70"
-              >
-                {t}
-              </li>
-            ))}
-            <li className="relative z-10">
-              <VisaPathwayBadge job={job} />
+        <ul className="mt-2 flex flex-wrap items-center gap-1.5">
+          {tags.map((t) => (
+            <li
+              key={t}
+              className="rounded-full border border-foreground/10 bg-muted px-2 py-0.5 text-xs text-foreground/70"
+            >
+              {t}
             </li>
-          </ul>
-        ) : (
-          <div className="mt-2">
-            <VisaPathwayBadge job={job} />
-          </div>
-        )}
+          ))}
+          <VisaLabels job={job} />
+        </ul>
       </div>
 
       <time

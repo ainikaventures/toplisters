@@ -51,3 +51,4 @@ next-env.d.ts
 
 # backfill undo files
 salary-backfill-*.ids
+visa-backfill-*.jsonl

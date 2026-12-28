@@ -35,6 +35,7 @@ export async function recomputeVisaPathways(): Promise<VisaPathwayRecomputeStats
       salaryPeriod: true,
       employerLicensedSponsor: true,
       sponsorRoutes: true,
+      sponsorMatchConfidence: true,
       flexibleVisa: true,
       visaSchemes: true,
     },

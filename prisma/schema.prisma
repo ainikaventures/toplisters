@@ -101,7 +101,11 @@ model Job {
   collarType       CollarType       @default(unknown) @map("collar_type")
   skills           String[]
   benefits         String[]
+  // What the advert says about sponsorship (lib/classify/visa.ts). Never show
+  // "offered" without visaEvidence, the sentence it came from.
   visaSponsorship  Boolean?         @map("visa_sponsorship")
+  visaConditional  Boolean          @default(false) @map("visa_conditional") // "some roles only"
+  visaEvidence     String?          @map("visa_evidence")
   // UK Register of Licensed Sponsors cross-reference (Task 8). Populated for
   // GB jobs by `npm run sponsors:refresh` (daily). null = not checked / non-UK.
   employerLicensedSponsor Boolean?  @map("employer_licensed_sponsor")
@@ -132,6 +136,7 @@ model Job {
   clicks      JobClick[]
   submission  JobSubmission?
   socialPosts SocialPost[]
+  visaReports VisaReport[]
 
   @@unique([source, sourceId])
   @@index([countryCode, isActive])
@@ -161,6 +166,22 @@ model JobSubmission {
 
   @@index([emailConfirmedAt])
   @@map("job_submissions")
+}
+
+// "Report wrong visa information" from a job page. No personal data.
+model VisaReport {
+  id         String    @id @default(cuid())
+  jobId      String    @map("job_id")
+  job        Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  reason     String
+  details    String?
+  shownClaim String    @map("shown_claim") // what the page said at the time
+  resolvedAt DateTime? @map("resolved_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([resolvedAt, createdAt])
+  @@index([jobId])
+  @@map("visa_reports")
 }
 
 // Per-click tracking for /api/jobs/[id]/click → 302 redirect (spec line 153).

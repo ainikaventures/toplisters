@@ -193,6 +193,20 @@ they are re-imported or backfilled. Straight after the deploy:
 
 The original `salary_*` columns are kept unchanged as the pre-fix record.
 
+**Visa evidence.** Migration `20261228150000_visa_evidence` adds
+`visa_evidence`, `visa_conditional` and the `visa_reports` table (auto-applied;
+additive). Pages read the advert directly, so their labels are right at once;
+filters need the backfill. After the deploy:
+1. `npm run reclassify-visa`: dry run (this script used to write by default).
+2. `npm run reclassify-visa -- --apply`: saves old values to
+   `visa-backfill-*.jsonl` for `--revert <file>`. Copy it off the container.
+3. `npm run visa-pathways:refresh`, then `npm run rebuild-companies`.
+4. `npm run visa-review -- sample`: 50 labelled UK jobs to check by hand.
+
+Now and then, run the sweep at `/admin/visa` (or `npm run visa-review -- sweep`)
+and add common unread phrasings to `lib/classify/visa.ts` with a test. Job
+seekers' reports are on the same page.
+
 ### Recruiter inbox setup (send + receive email)
 
 Two-way email with recruiters, managed at `/admin/inbox` (behind admin basic-auth).

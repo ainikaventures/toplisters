@@ -10,6 +10,9 @@ import { ApplyButton } from "./_components/ApplyButton";
 import { JobJsonLd } from "./_components/JobJsonLd";
 import { SimilarJobs } from "./_components/SimilarJobs";
 import { fetchSimilarJobs } from "./_data/related";
+import { VisaPanel } from "./_components/VisaPanel";
+import { highlightEvidence } from "@/lib/classify/visa-highlight";
+import { detectVisaSponsorshipDetail } from "@/lib/classify/visa";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { BreadcrumbJsonLd } from "@/components/schema/BreadcrumbJsonLd";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/seo/Breadcrumbs";
@@ -150,6 +153,7 @@ export default async function JobDetailPage({
   const attribution = source ? jobAttribution(job, source.displayName) : null;
   const salary = salaryLabel(job);
   const location = locationLabel({ city: job.city, countryCode: job.countryCode });
+  const visa = detectVisaSponsorshipDetail(job.descriptionText);
   const similar = await fetchSimilarJobs(job);
 
   // Breadcrumb ladder. ZZ ("unknown") jobs degrade to a 2-step trail so
@@ -230,11 +234,13 @@ export default async function JobDetailPage({
         </div>
       </header>
 
+      <VisaPanel job={job} visa={visa} />
+
       {job.descriptionHtml ? (
         <div
-          className="prose prose-sm mt-10 max-w-none text-foreground/90 [&_a]:text-foreground [&_a]:underline [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:font-semibold [&_li]:my-1 [&_p]:my-3 [&_ul]:list-disc [&_ul]:pl-6"
+          className="visa-evidence prose prose-sm mt-10 max-w-none text-foreground/90 [&_a]:text-foreground [&_a]:underline [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:font-semibold [&_li]:my-1 [&_p]:my-3 [&_ul]:list-disc [&_ul]:pl-6"
           // eslint-disable-next-line react/no-danger
-          dangerouslySetInnerHTML={{ __html: job.descriptionHtml }}
+          dangerouslySetInnerHTML={{ __html: highlightEvidence(job.descriptionHtml, visa) }}
         />
       ) : (
         <p className="mt-10 text-sm text-foreground/60">

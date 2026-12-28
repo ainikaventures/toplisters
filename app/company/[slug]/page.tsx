@@ -127,7 +127,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
               ) : null}
               {company.visaFriendly ? (
                 <span className="rounded-full border border-foreground/15 bg-muted px-2 py-0.5 text-xs">
-                  Visa-friendly roles
+                  Some roles offer visa sponsorship
                 </span>
               ) : null}
             </div>

@@ -54,9 +54,8 @@ export async function rebuildCompanies(): Promise<CompanyRebuildStats> {
       source: true,
       lastSeenAt: true,
       postedDate: true,
-      employerLicensedSponsor: true,
-      flexibleVisa: true,
       visaSponsorship: true,
+      visaEvidence: true,
     },
   });
 
@@ -87,9 +86,8 @@ export async function rebuildCompanies(): Promise<CompanyRebuildStats> {
     if (j.city) g.cities.add(j.city);
     if (j.category) g.categories.set(j.category, (g.categories.get(j.category) ?? 0) + 1);
     if (sourceType(j.source) === "direct") g.hasDirect = true;
-    if (j.flexibleVisa || j.employerLicensedSponsor === true || j.visaSponsorship === true) {
-      g.visaFriendly = true;
-    }
+    // Only when an advert offers sponsorship; a licence alone isn't an offer.
+    if (j.visaSponsorship === true && j.visaEvidence) g.visaFriendly = true;
     g.jobCount++;
     const when = j.lastSeenAt ?? j.postedDate;
     if (when && (!g.lastJobAt || when > g.lastJobAt)) g.lastJobAt = when;
