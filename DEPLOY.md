@@ -2,8 +2,8 @@
 
 Toplisters runs on a dedicated server managed by **Coolify** (Traefik v3
 reverse proxy, automatic TLS). Deploys happen on **git-push to `main`** —
-Coolify builds the images, runs the pre-deploy migration, and rolls the
-containers. There is no `ssh + deploy.sh` step anymore (see
+Coolify builds the images and rolls the containers; the web container updates
+the database before it starts serving. There is no `ssh + deploy.sh` step anymore (see
 [Legacy VPS path](#legacy-vps-path-removed)).
 
 This document is the deployment contract for the platform: exposed port,
@@ -20,7 +20,7 @@ persistent paths, and the one-time Postgres data move.
 | No host `ports:` (proxy reaches the internal network; host port 8000 reserved) | `docker-compose.yml` uses `expose: ["8080"]`, never `ports:`. |
 | `GET /health` → 200, no auth, no DB/Redis | [`app/health/route.ts`](app/health/route.ts) returns `{status:"ok"}` with zero dependency calls. (The dependency-aware probe is `/api/health`.) |
 | Stateless; logs to stdout/stderr; no repo bind-mounts | No bind mounts; config + assets are baked into the image via `COPY`. Only writable path is the regeneratable banner cache (§7). |
-| Migrations idempotent, run as a pre-deploy step | `prisma migrate deploy` (idempotent by design) as the Coolify pre-deploy command (§5), not in the web entrypoint. |
+| New code never runs on an old database | `docker/start-web.mjs` runs `prisma migrate deploy` before serving, and the worker waits for it (§5). |
 | Postgres/Redis are external Coolify resources | Reached only via `DATABASE_URL` / `REDIS_URL`. The app ships no DB/Redis services. |
 
 **Exposed port:** `8080` (container, internal network only).
@@ -36,7 +36,7 @@ same env (§4) and connect to the same external Postgres + Redis.
 
 | Process | Image / command | Port | Notes |
 |---|---|---|---|
-| **web** | `docker/Dockerfile.web` → `node server.js` | 8080 | The Next.js site. Healthcheck `GET /health`. Scale horizontally as needed — it is stateless. |
+| **web** | `docker/Dockerfile.web` → `node docker/start-web.mjs` | 8080 | The Next.js site. Healthcheck `GET /health`. Scale horizontally as needed — it is stateless. |
 | **worker** | `docker/Dockerfile.worker` → `npm run worker` | none | Long-running BullMQ consumer **and** scheduler. On boot it registers all recurring jobs (`registerSchedules()` in [`lib/jobs/scheduler.ts`](lib/jobs/scheduler.ts)). Run **exactly one** instance (BullMQ schedulers are idempotent on `upsertJobScheduler`, but a single worker keeps concurrency = 1 per source per the spec). |
 
 > The worker is the scheduler. As long as one worker is running, every
@@ -57,6 +57,8 @@ overridable with `INTERVAL_MIN_<SOURCE>` env vars.
 |---|---|---|---|
 | Aggregate each source | every 60–90 min, staggered | `aggregate:<source>` | `npm run source -- <source>` (runs the full fetch→normalize→geocode→dedupe→upsert pipeline once) or `npm run enqueue -- <source>` (hands one job to a running worker) |
 | Mark stale jobs inactive | daily 03:15 | `maintenance:mark-stale` | `npm run enqueue -- mark-stale` |
+| Find UK employers in every county (Reed) and check the sponsor register | Sundays 01:00 | `maintenance:find-uk-companies` | `npm run uk-companies -- find`, then `-- sponsors` |
+| Find company websites and careers pages, 400 at a time | every 3 hours from 01:50 | `maintenance:find-company-websites` | `npm run uk-companies -- websites` |
 | Email digests | daily 09:00 | `maintenance:send-digests` | `npm run send-digests` |
 | Social auto-posting | 08:30, 12:30, 17:30 | `maintenance:post-to-social` | `npm run post-to-social` (`-- --dry` to preview) |
 
@@ -87,7 +89,7 @@ Set these in Coolify (the app's Environment Variables).
 
 | Var | Purpose |
 |---|---|
-| `DATABASE_URL` | External Coolify Postgres connection string. Used by web, worker, and the pre-deploy migration. |
+| `DATABASE_URL` | External Coolify Postgres connection string. Used by web, worker, and migrations. |
 | `REDIS_URL` | External Coolify Redis. Append `/1` to pin DB index 1 (spec §1). |
 | `PORT` | Web bind port. Defaults to `8080` if unset. |
 | `NODE_ENV` | `production`. |
@@ -148,7 +150,7 @@ Set these in Coolify (the app's Environment Variables).
 | `JOBS_API_RATE_LIMIT` | Per-key requests/minute (default 600). Fails open if Redis is down. |
 
 The `api_keys` table ships in migration `20260616000000_add_api_keys`, applied
-by the pre-deploy `prisma migrate deploy` (§5). See README → "Jobs API".
+by `prisma migrate deploy` when the web container starts (§5). See README → "Jobs API".
 
 **UK Licensed-Sponsor enrichment (Task 8).** Migration
 `20260623100000_add_sponsor_licence` adds the sponsor columns (auto-applied by
@@ -273,20 +275,22 @@ blank / `0`: `NEXT_PUBLIC_ADS_ENABLED`, `NEXT_PUBLIC_ADSENSE_CLIENT`,
 
 ---
 
-## 5. Migrations (pre-deploy command)
+## 5. Migrations (on web start)
 
-`prisma migrate deploy` only applies already-generated migrations and is
-idempotent (re-running a fully-migrated DB is a no-op), so it is safe as a
-pre-deploy step and never races the web entrypoint.
+The web container runs `prisma migrate deploy` each time it starts, before it
+serves any page. It is a no-op when nothing is new, and Prisma's database lock
+stops replicas racing. If a migration this build needs can't be applied, the
+container exits and logs `[start] not starting: …`. The worker waits until the
+database is up to date.
 
-**Coolify → web resource → Pre-deploy command:**
+No Coolify pre-deploy command is needed. Coolify can run that command in the
+*old* container, which doesn't have the new migrations yet. Leaving one set is
+harmless.
 
-```sh
-npx prisma migrate deploy
-```
+After a deploy, check `/api/health`: it returns `503` with `"db": "outdated"`
+if a migration is missing. Also open a real page, such as `/jobs`.
 
-It runs inside the web image, which ships the Prisma schema, generated
-client, and CLI. It reads `MIGRATION_DATABASE_URL` if set, else `DATABASE_URL`
+`prisma migrate deploy` reads `MIGRATION_DATABASE_URL` if set, else `DATABASE_URL`
 (via [`prisma.config.ts`](prisma.config.ts)).
 
 > The old `toplisters_app` / `toplisters` runtime-vs-owner role split and the
@@ -373,7 +377,7 @@ psql "$NEW_DATABASE_URL" -c "SELECT count(*) FROM jobs;"
 ```
 
 Then run `npx prisma migrate deploy` against `$NEW_DATABASE_URL` (the
-pre-deploy step does this automatically on first deploy) to ensure the schema
+web container does this automatically when it starts) to ensure the schema
 is at head, and verify `/api/health` returns `200`.
 
 If you prefer plain SQL over custom format:
@@ -414,7 +418,7 @@ Local development still uses `docker-compose.dev.yml` for Postgres + Redis
 - [x] Config 100% via env; `.env` gitignored, no secrets committed
 - [x] `GET /health` → 200 with no DB/Redis access
 - [x] No repo bind-mounts; assets baked into the image
-- [x] Migrations idempotent, run as a pre-deploy step
+- [x] Migrations idempotent, run when the web container starts
 - [x] Worker + scheduled tasks declared (§2, §3)
 - [x] External Postgres/Redis via env (§8)
 - [x] Persistent paths identified (§7 — banner cache only; otherwise stateless)

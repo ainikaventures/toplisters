@@ -13,6 +13,7 @@ import {
   recomputeVisaPathways,
   type VisaPathwayRecomputeStats,
 } from "@/lib/jobs/recompute-visa-pathways";
+import { findOnReed, findWebsites, markSponsors, saveFound } from "@/lib/companies/uk";
 import { rebuildCompanies, type CompanyRebuildStats } from "@/lib/companies/rebuild";
 
 const STALE_DAYS = 30;
@@ -25,6 +26,7 @@ export interface MaintenanceJobResult {
   sponsors?: SponsorRefreshStats;
   visaPathways?: VisaPathwayRecomputeStats;
   companies?: CompanyRebuildStats;
+  uk?: Record<string, unknown>;
   noop?: true;
 }
 
@@ -70,6 +72,14 @@ export function createMaintenanceWorker(): Worker<unknown, MaintenanceJobResult>
           // Company directory aggregated from active jobs.
           const companies = await rebuildCompanies();
           return { companies };
+        }
+        case "find-uk-companies": {
+          const { jobs, failed, found } = await findOnReed(3);
+          const saved = await saveFound(found, "reed");
+          return { uk: { jobs, failed, ...saved, sponsors: await markSponsors() } };
+        }
+        case "find-company-websites": {
+          return { uk: await findWebsites(400) };
         }
         case "send-digests": {
           // Per-subscriber digest emails. Internally throttled so a

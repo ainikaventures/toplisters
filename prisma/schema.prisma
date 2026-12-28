@@ -270,12 +270,41 @@ model Company {
   hasDirect      Boolean   @default(false) @map("has_direct")
   visaFriendly   Boolean   @default(false) @map("visa_friendly")
   lastJobAt      DateTime? @map("last_job_at")
+  // UK profile (lib/companies/uk.ts). These rows are kept when a company has no
+  // live jobs. Recruiters are left out.
+  ukEmployer       Boolean   @default(false) @map("uk_employer")
+  foundVia         String[]  @default([]) @map("found_via") // sources that named it
+  // Set only when the company's own site was checked (lib/companies/website.ts).
+  website          String?
+  careersUrl       String?   @map("careers_url")
+  hiringPlatform   String?   @map("hiring_platform")
+  websiteCheckedAt DateTime? @map("website_checked_at")
+  licensedSponsor  Boolean?  @map("licensed_sponsor") // null = not checked
+  sponsorRoutes    String[]  @default([]) @map("sponsor_routes")
+  locations        CompanyLocation[]
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
   @@index([jobCount(sort: Desc)])
   @@index([normalizedName])
+  @@index([ukEmployer, jobCount(sort: Desc)])
   @@map("companies")
+}
+
+/// Where in the UK a company has hired. County and nation are slugs from
+/// lib/uk/counties.ts.
+model CompanyLocation {
+  companyId String   @map("company_id")
+  county    String
+  town      String
+  nation    String
+  seenAt    DateTime @default(now()) @map("seen_at")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, county, town])
+  @@index([county])
+  @@index([nation])
+  @@map("company_locations")
 }
 
 // Registry of how to pull a company's jobs DIRECTLY (its ATS board slug/tenant).

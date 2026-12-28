@@ -69,13 +69,15 @@ ENV PORT=8080
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
-# Prisma needs the schema + generated client at runtime for `migrate deploy`
-# (the Coolify pre-deploy step runs `npx prisma migrate deploy` in this image).
+# docker/start-web.mjs runs `prisma migrate deploy` before serving, which needs
+# the schema, migrations and generated client.
+COPY --from=build --chown=node:node /app/docker/start-web.mjs ./docker/start-web.mjs
+COPY --from=build --chown=node:node /app/lib/pending-migrations.mjs ./lib/pending-migrations.mjs
 COPY --from=build --chown=node:node /app/prisma ./prisma
 COPY --from=build --chown=node:node /app/prisma.config.ts ./prisma.config.ts
 COPY --from=build --chown=node:node /app/lib/generated ./lib/generated
 # Pragmatic choice: replace the standalone-traced node_modules with the full
-# build-stage one. Prisma CLI (used by the pre-deploy `prisma migrate deploy`)
+# build-stage one. Prisma CLI (used by start-web.mjs)
 # has a deep web of transitive deps (effect, @prisma/config, prisma engines,
 # WASM helpers in .bin/, etc.) that Next's tracer doesn't pick up because
 # they're CLI-only. Selective copying turns into whack-a-mole; copying
@@ -91,8 +93,8 @@ RUN mkdir -p /app/public/banners && chown -R node:node /app/public/banners
 USER node
 
 EXPOSE 8080
-HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+HEALTHCHECK --interval=15s --timeout=5s --start-period=180s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null || exit 1
 
-# server.js is created by Next standalone build at the standalone root.
-CMD ["node", "server.js"]
+# Updates the database, then loads server.js (the Next standalone server).
+CMD ["node", "docker/start-web.mjs"]

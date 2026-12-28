@@ -1,26 +1,16 @@
 import { prisma } from "@/lib/db";
-import { slugify } from "@/lib/slug";
 import { sourceType } from "@/lib/api/sources";
+import { loadUkPlaces } from "@/lib/uk/places";
+import { companyKey, isAgencyName } from "./names";
+import { companySlugs, saveLocations, type FoundLocation } from "./store";
 
 /**
  * Rebuild the company directory from active jobs — one row per employer, with
  * their locations, logo, categories and open-role count. Groups raw company
- * names by a normalised key (so "Freshworks" / "Freshworks Inc" merge), picks
- * the most common display name, and prunes companies with no active jobs.
+ * names by companyKey() (so "Freshworks" / "Freshworks Inc" merge) and picks the
+ * most common display name. Companies with no active jobs are removed, except UK
+ * employers, whose profiles stay with a job count of 0.
  */
-
-const STRIP =
-  /\b(ltd|limited|plc|llp|llc|inc|incorporated|corp|corporation|co|company|group|holdings?|pvt|private|technologies|technology|solutions|systems|labs|software|india|global|international|the)\b/g;
-
-export function normalizeCompany(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(STRIP, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 interface Agg {
   names: Map<string, number>;
@@ -33,6 +23,8 @@ interface Agg {
   visaFriendly: boolean;
   jobCount: number;
   lastJobAt: Date | null;
+  sources: Set<string>;
+  uk: Map<string, FoundLocation>;
 }
 
 export interface CompanyRebuildStats {
@@ -50,6 +42,8 @@ export async function rebuildCompanies(): Promise<CompanyRebuildStats> {
       companyLogoUrl: true,
       countryCode: true,
       city: true,
+      lat: true,
+      lng: true,
       category: true,
       source: true,
       lastSeenAt: true,
@@ -59,9 +53,10 @@ export async function rebuildCompanies(): Promise<CompanyRebuildStats> {
     },
   });
 
+  const places = await loadUkPlaces();
   const groups = new Map<string, Agg>();
   for (const j of jobs) {
-    const key = normalizeCompany(j.companyName);
+    const key = companyKey(j.companyName);
     if (!key) continue;
     let g = groups.get(key);
     if (!g) {
@@ -76,6 +71,8 @@ export async function rebuildCompanies(): Promise<CompanyRebuildStats> {
         visaFriendly: false,
         jobCount: 0,
         lastJobAt: null,
+        sources: new Set(),
+        uk: new Map(),
       };
       groups.set(key, g);
     }
@@ -84,6 +81,11 @@ export async function rebuildCompanies(): Promise<CompanyRebuildStats> {
     if (!g.logoUrl && j.companyLogoUrl) g.logoUrl = j.companyLogoUrl;
     if (j.countryCode && j.countryCode !== "ZZ") g.countryCodes.add(j.countryCode);
     if (j.city) g.cities.add(j.city);
+    if (j.countryCode === "GB") {
+      g.sources.add(j.source);
+      const place = j.city ? places.named(j.city, j) : null;
+      if (place) g.uk.set(`${place.county.slug}/${place.town}`, { county: place.county, town: place.town });
+    }
     if (j.category) g.categories.set(j.category, (g.categories.get(j.category) ?? 0) + 1);
     if (sourceType(j.source) === "direct") g.hasDirect = true;
     // Only when an advert offers sponsorship; a licence alone isn't an offer.
@@ -100,24 +102,23 @@ export async function rebuildCompanies(): Promise<CompanyRebuildStats> {
   // (which stamps @updatedAt), then delete rows untouched this run. Avoids
   // passing thousands of slugs to `notIn` (Postgres bind-parameter limit → P2029).
   const runStart = new Date();
-  const slugs = new Set<string>();
+  const known = await companySlugs();
+  const locations: { companyId: string; place: FoundLocation }[] = [];
   let companies = 0;
   for (const [key, g] of groups) {
     const name = topKeys(g.names, 1)[0] ?? key;
-    // Slug from the normalised key so it's stable across rebuilds.
-    const base = slugify(key);
-    if (!base) continue;
-    let slug = base;
-    let n = 2;
-    while (slugs.has(slug)) slug = `${base}-${n++}`;
-    slugs.add(slug);
+    const slug = known.slugFor(key);
+    if (!slug) continue;
+    const existing = known.byKey.get(key);
+    const ukEmployer = existing?.ukEmployer || (g.sources.size > 0 && !isAgencyName(name));
 
     const data = {
       name,
       normalizedName: key,
       companyNames: [...g.names.keys()],
-      domain: g.domain,
-      logoUrl: g.logoUrl,
+      // Keep what we knew when this run has nothing newer.
+      domain: g.domain ?? undefined,
+      logoUrl: g.logoUrl ?? undefined,
       jobCount: g.jobCount,
       countryCodes: [...g.countryCodes].sort(),
       cities: [...g.cities].slice(0, 40),
@@ -125,15 +126,24 @@ export async function rebuildCompanies(): Promise<CompanyRebuildStats> {
       hasDirect: g.hasDirect,
       visaFriendly: g.visaFriendly,
       lastJobAt: g.lastJobAt,
+      ukEmployer,
+      foundVia: [...new Set([...(existing?.foundVia ?? []), ...g.sources])].sort(),
     };
-    await prisma.company.upsert({
+    const { id } = await prisma.company.upsert({
       where: { slug },
       create: { slug, ...data },
       update: data,
+      select: { id: true },
     });
+    if (ukEmployer) for (const place of g.uk.values()) locations.push({ companyId: id, place });
     companies++;
   }
 
-  const pruned = await prisma.company.deleteMany({ where: { updatedAt: { lt: runStart } } });
+  await saveLocations(locations);
+  await prisma.company.updateMany({
+    where: { updatedAt: { lt: runStart }, ukEmployer: true, jobCount: { gt: 0 } },
+    data: { jobCount: 0, hasDirect: false, visaFriendly: false },
+  });
+  const pruned = await prisma.company.deleteMany({ where: { updatedAt: { lt: runStart }, ukEmployer: false } });
   return { jobs: jobs.length, companies, pruned: pruned.count };
 }

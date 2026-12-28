@@ -17,7 +17,7 @@ import { AGGREGATOR_SOURCES } from "../lib/api/sources";
 import { countryName } from "../lib/format";
 import { probeCompany } from "../lib/sources/ats-discovery";
 import { saveAtsSource } from "../lib/sources/ats-registry";
-import { normalizeCompany } from "../lib/companies/rebuild";
+import { companyKey } from "../lib/companies/names";
 
 function flag(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -70,7 +70,7 @@ const MAX_COUNTRIES = Number.parseInt(flag("--countries") ?? "", 10) || 10;
         platform: hit.ats,
         slug: hit.slug,
         companyName,
-        normalizedName: normalizeCompany(companyName),
+        normalizedName: companyKey(companyName),
         confidence: hit.confidence,
         jobCount: hit.count,
       });

@@ -12,7 +12,7 @@ import { maintenanceQueue } from "../lib/jobs/stale";
 import { redis } from "../lib/jobs/queue";
 import { getSource } from "../lib/sources";
 
-const MAINTENANCE_TASKS = new Set(["mark-stale"]);
+const MAINTENANCE_TASKS = new Set(["mark-stale", "find-uk-companies", "find-company-websites"]);
 
 (async () => {
   const arg = process.argv[2];

@@ -6,8 +6,8 @@
 # network on container port 8080 (host port 8000 is reserved). TLS is
 # terminated at the proxy; the app speaks plain HTTP.
 #
-# Migrations run as a Coolify pre-deploy command (see DEPLOY.md), not in
-# the web entrypoint, so concurrent web replicas never race the schema.
+# The web container runs migrations before it starts serving (DEPLOY.md §5).
+# Prisma takes a database lock, so several replicas can't race each other.
 #
 # Local development uses docker-compose.dev.yml for Postgres + Redis.
 
@@ -40,7 +40,8 @@ services:
       interval: 15s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      # Leaves time for migrations; it is healthy as soon as it answers.
+      start_period: 180s
     # Persist the regeneratable banner cache across redeploys (DEPLOY.md §7).
     # Optional by contract, but it avoids re-generating ~21k banners on first
     # traffic after each deploy. Migrated banners are seeded into this volume.
