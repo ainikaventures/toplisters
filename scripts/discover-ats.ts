@@ -52,7 +52,7 @@ const ENV: Record<AtsPlatform, string> = {
     console.log(`  ${c.padEnd(16)} → ${hit.ats}:${hit.slug} (${hit.count} jobs, ${hit.confidence})`);
     if (save) {
       const { saveAtsSource } = await import("../lib/sources/ats-registry");
-      const { normalizeCompany } = await import("../lib/companies/rebuild");
+      const { normalizeCompany } = await import("../lib/companies/normalize");
       await saveAtsSource({
         platform: hit.ats,
         slug: hit.slug,

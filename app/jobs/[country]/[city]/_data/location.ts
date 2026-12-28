@@ -1,7 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { cityToSlug } from "@/lib/locations";
-import type { Job } from "@/lib/generated/prisma/client";
+import { Prisma } from "@/lib/generated/prisma/client";
+import { listJobs } from "@/lib/jobs/listing";
+import type { ListedJob } from "@/lib/jobs/repeats";
 
 const MIN_JOBS_FOR_PAGE = 5; // Spec line 167
 
@@ -53,7 +55,7 @@ export interface LocationStats {
 export interface LocationPageData {
   countryCode: string;
   city: string;
-  jobs: Job[];
+  jobs: ListedJob[];
   stats: LocationStats;
 }
 
@@ -89,12 +91,8 @@ export async function fetchLocationPageData(
 
   const [total, jobs, categoryGroups, companyGroups, salaryAgg] = await Promise.all([
     prisma.job.count({ where }),
-    prisma.job.findMany({
-      where,
-      orderBy: [
-        { isFeatured: "desc" },
-        { postedDate: "desc" },
-      ],
+    listJobs({
+      filters: Prisma.sql`is_active = true AND country_code = ${countryCode} AND city = ${city}`,
       take: 24,
     }),
     prisma.job.groupBy({

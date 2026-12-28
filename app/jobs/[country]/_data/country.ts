@@ -1,7 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { cityToSlug } from "@/lib/locations";
-import type { Job } from "@/lib/generated/prisma/client";
+import { Prisma } from "@/lib/generated/prisma/client";
+import { listJobs } from "@/lib/jobs/listing";
+import type { ListedJob } from "@/lib/jobs/repeats";
 
 const MIN_JOBS_PER_CITY = 5; // Same threshold as the city pages
 const COUNTRY_JOB_PREVIEW = 24;
@@ -16,7 +18,7 @@ export interface CountryPageData {
   countryCode: string;
   totalJobs: number;
   cities: CountryCity[];
-  jobs: Job[];
+  jobs: ListedJob[];
 }
 
 /**
@@ -43,12 +45,8 @@ export async function fetchCountryPageData(
     prisma.job.count({
       where: { countryCode, isActive: true },
     }),
-    prisma.job.findMany({
-      where: { countryCode, isActive: true },
-      orderBy: [
-        { isFeatured: "desc" },
-        { postedDate: "desc" },
-      ],
+    listJobs({
+      filters: Prisma.sql`is_active = true AND country_code = ${countryCode}`,
       take: COUNTRY_JOB_PREVIEW,
     }),
   ]);

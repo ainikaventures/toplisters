@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { slugify } from "@/lib/slug";
+import { normalizeCompany } from "./normalize";
 import { sourceType } from "@/lib/api/sources";
 
 /**
@@ -8,19 +9,6 @@ import { sourceType } from "@/lib/api/sources";
  * names by a normalised key (so "Freshworks" / "Freshworks Inc" merge), picks
  * the most common display name, and prunes companies with no active jobs.
  */
-
-const STRIP =
-  /\b(ltd|limited|plc|llp|llc|inc|incorporated|corp|corporation|co|company|group|holdings?|pvt|private|technologies|technology|solutions|systems|labs|software|india|global|international|the)\b/g;
-
-export function normalizeCompany(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(STRIP, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 interface Agg {
   names: Map<string, number>;

@@ -2,7 +2,9 @@ import "server-only";
 import { annualUsd, filterCurrency } from "@/lib/salary";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
-import type { Job, $Enums } from "@/lib/generated/prisma/client";
+import type { $Enums } from "@/lib/generated/prisma/client";
+import { countListed, listJobs, NEWEST } from "@/lib/jobs/listing";
+import type { ListedJob } from "@/lib/jobs/repeats";
 
 export const PAGE_SIZE = 24;
 
@@ -50,34 +52,18 @@ function salaryWhere(filters: JobFilters): Prisma.JobWhereInput {
 }
 
 export interface JobListResult {
-  jobs: Job[];
+  jobs: ListedJob[];
   total: number;
 }
 
 /**
- * Build the Prisma where filter for the non-FTS path. Returns an object the
- * generated client validates; same filters are mirrored as raw SQL fragments
- * in `buildSqlAndClauses` for the FTS path.
+ * The filters as one parameterised SQL condition. Enum columns are cast to
+ * text for the comparison.
  */
-function buildPrismaWhere(filters: JobFilters): Prisma.JobWhereInput {
-  const where: Prisma.JobWhereInput = { isActive: true };
-  if (filters.country) where.countryCode = filters.country;
-  if (filters.category) where.category = filters.category;
-  if (filters.workMode) where.workMode = filters.workMode;
-  if (filters.jobType) where.jobType = filters.jobType;
-  if (filters.collarType) where.collarType = filters.collarType;
-  Object.assign(where, salaryWhere(filters));
-  if (filters.visaSponsor) Object.assign(where, visaWhere(filters.visaSponsor));
-  return where;
-}
-
-/**
- * Same filters, expressed as raw SQL fragments to AND onto an FTS query.
- * Each fragment uses parameterised values so callers don't need to worry
- * about SQL injection. Enum columns are cast to text for the comparison.
- */
-function buildSqlAndClauses(filters: JobFilters): Prisma.Sql {
-  const clauses: Prisma.Sql[] = [];
+function listFilters(filters: JobFilters): Prisma.Sql {
+  const clauses: Prisma.Sql[] = [Prisma.sql`is_active = true`];
+  if (filters.q)
+    clauses.push(Prisma.sql`search_vector @@ plainto_tsquery('english', ${filters.q})`);
   if (filters.country)
     clauses.push(Prisma.sql`country_code = ${filters.country}`);
   if (filters.category)
@@ -101,78 +87,29 @@ function buildSqlAndClauses(filters: JobFilters): Prisma.Sql {
     clauses.push(Prisma.sql`visa_sponsorship = false`);
   if (filters.visaSponsor === "unknown")
     clauses.push(Prisma.sql`visa_sponsorship IS NULL AND visa_conditional = false`);
-  if (clauses.length === 0) return Prisma.empty;
-  return Prisma.sql` AND ${Prisma.join(clauses, " AND ")}`;
+  return Prisma.join(clauses, " AND ");
 }
 
-/** Listing without a search term: Prisma findMany ordered by featured + recency. */
-async function fetchRanked(
-  filters: JobFilters,
-  page: number,
-): Promise<JobListResult> {
-  const where = buildPrismaWhere(filters);
-  const [total, jobs] = await Promise.all([
-    prisma.job.count({ where }),
-    prisma.job.findMany({
-      where,
-      orderBy: [
-        { isFeatured: "desc" },
-        { postedDate: "desc" },
-      ],
-      take: PAGE_SIZE,
-      skip: (page - 1) * PAGE_SIZE,
-    }),
-  ]);
-  return { jobs, total };
-}
-
-/** Listing with FTS: rank by ts_rank then recency, then materialise via Prisma. */
-async function fetchFts(
-  filters: JobFilters,
-  page: number,
-): Promise<JobListResult> {
-  const q = filters.q ?? "";
-  const filterSql = buildSqlAndClauses(filters);
-
-  const totalRows = await prisma.$queryRaw<{ count: bigint }[]>`
-    SELECT COUNT(*)::bigint AS count
-    FROM jobs
-    WHERE is_active = true
-      AND search_vector @@ plainto_tsquery('english', ${q})
-      ${filterSql}
-  `;
-  const total = Number(totalRows[0]?.count ?? 0);
-
-  const ids = await prisma.$queryRaw<{ id: string }[]>`
-    SELECT id
-    FROM jobs
-    WHERE is_active = true
-      AND search_vector @@ plainto_tsquery('english', ${q})
-      ${filterSql}
-    ORDER BY
-      ts_rank(search_vector, plainto_tsquery('english', ${q})) DESC,
-      is_featured DESC,
-      posted_date DESC
-    LIMIT ${PAGE_SIZE}
-    OFFSET ${(page - 1) * PAGE_SIZE}
-  `;
-
-  if (ids.length === 0) return { jobs: [], total };
-
-  const idOrder = new Map(ids.map((row, i) => [row.id, i]));
-  const jobs = await prisma.job.findMany({
-    where: { id: { in: ids.map((r) => r.id) } },
-  });
-  jobs.sort((a, b) => (idOrder.get(a.id) ?? 0) - (idOrder.get(b.id) ?? 0));
-
-  return { jobs, total };
-}
-
+/** One card per repeated job; a search ranks by relevance, then recency. */
 export async function fetchJobs(
   filters: JobFilters,
   page: number,
+  options: { maxPerCompany?: number } = {},
 ): Promise<JobListResult> {
-  return filters.q ? fetchFts(filters, page) : fetchRanked(filters, page);
+  const where = listFilters(filters);
+  const [total, jobs] = await Promise.all([
+    countListed(where),
+    listJobs({
+      filters: where,
+      order: filters.q
+        ? Prisma.sql`ts_rank(search_vector, plainto_tsquery('english', ${filters.q})) DESC, ${NEWEST}`
+        : NEWEST,
+      take: PAGE_SIZE,
+      skip: (page - 1) * PAGE_SIZE,
+      maxPerCompany: options.maxPerCompany,
+    }),
+  ]);
+  return { jobs, total };
 }
 
 export interface JobsFacets {

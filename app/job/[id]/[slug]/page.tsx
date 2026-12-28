@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import type { Job } from "@/lib/generated/prisma/client";
 import { notFound, redirect } from "next/navigation";
@@ -11,6 +12,7 @@ import { ApplyButton } from "./_components/ApplyButton";
 import { JobJsonLd } from "./_components/JobJsonLd";
 import { SimilarJobs } from "./_components/SimilarJobs";
 import { fetchSimilarJobs } from "./_data/related";
+import { otherLocations } from "@/lib/jobs/listing";
 import { VisaPanel } from "./_components/VisaPanel";
 import { highlightEvidence } from "@/lib/classify/visa-highlight";
 import { detectVisaSponsorshipDetail } from "@/lib/classify/visa";
@@ -154,7 +156,7 @@ export default async function JobDetailPage({
   const attribution = source ? jobAttribution(job, source.displayName) : null;
   const salary = salaryLabel(job);
   const visa = detectVisaSponsorshipDetail(job.descriptionText);
-  const similar = await fetchSimilarJobs(job);
+  const [similar, elsewhere] = await Promise.all([fetchSimilarJobs(job), otherLocations(job)]);
 
   // Breadcrumb ladder. ZZ ("unknown") jobs degrade to a 2-step trail so
   // we don't link to a nonexistent country page. The visible component
@@ -234,6 +236,20 @@ export default async function JobDetailPage({
           ) : null}
         </div>
       </header>
+
+      {elsewhere.length > 0 ? (
+        <nav aria-label="Other locations" className="mt-6 text-sm text-foreground/70">
+          <span className="font-medium text-foreground">Also open in: </span>
+          {elsewhere.map((o, i) => (
+            <span key={o.id}>
+              {i > 0 ? " · " : null}
+              <Link href={`/job/${o.id}/${slugify(o.title)}`} className="underline underline-offset-2 hover:text-foreground">
+                {o.city}
+              </Link>
+            </span>
+          ))}
+        </nav>
+      ) : null}
 
       <VisaPanel job={job} visa={visa} />
 

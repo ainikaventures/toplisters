@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { Prisma } from "@/lib/generated/prisma/client";
+import { listJobs } from "@/lib/jobs/listing";
 import { JobListItem } from "@/app/_components/JobListItem";
 import { InitialsAvatar } from "@/app/jobs/_components/InitialsAvatar";
 import { countryName } from "@/lib/format";
@@ -68,9 +70,8 @@ export default async function CompanyPage({ params }: { params: Promise<{ slug: 
   const company = await getCompany(slug);
   if (!company) notFound();
 
-  const jobs = await prisma.job.findMany({
-    where: { isActive: true, companyName: { in: company.companyNames } },
-    orderBy: [{ isFeatured: "desc" }, { postedDate: "desc" }],
+  const jobs = await listJobs({
+    filters: Prisma.sql`is_active = true AND company_name = ANY(${company.companyNames})`,
     take: 100,
   });
 

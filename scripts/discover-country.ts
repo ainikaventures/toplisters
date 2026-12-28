@@ -17,7 +17,7 @@ import { AGGREGATOR_SOURCES } from "../lib/api/sources";
 import { countryName } from "../lib/format";
 import { probeCompany } from "../lib/sources/ats-discovery";
 import { saveAtsSource } from "../lib/sources/ats-registry";
-import { normalizeCompany } from "../lib/companies/rebuild";
+import { normalizeCompany } from "../lib/companies/normalize";
 
 function flag(name: string): string | undefined {
   const i = process.argv.indexOf(name);
