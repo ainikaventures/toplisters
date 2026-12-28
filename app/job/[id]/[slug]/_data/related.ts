@@ -2,8 +2,8 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { Prisma, type Job } from "@/lib/generated/prisma/client";
 import { titleWords, titleScore } from "@/lib/classify/similar";
-import { capPerCompany } from "@/lib/jobs/listing";
-import { dropRepeats, loadListed, type ListedJob } from "@/lib/jobs/repeats";
+import { capPerCompany, dropRepeats } from "@/lib/classify/repeats";
+import { loadListed, type ListedJob } from "@/lib/jobs/repeats";
 
 const CANDIDATES = 300;
 const MAX_PER_COMPANY = 2;

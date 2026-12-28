@@ -95,7 +95,7 @@ class RemoteOKSource implements JobSource {
         salaryCurrency: hasSalary ? "USD" : null,
         // Yearly only by convention, never stated; see resolveSalary().
         salaryPeriod: null,
-        jobType: "full_time",
+        jobType: "unknown",
         workMode: "remote",
         experienceLevel: "unknown",
         category: tags[0] ?? "tech",

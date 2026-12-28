@@ -1,3 +1,5 @@
+import { jsonLd } from "@/lib/seo/json-ld";
+
 /**
  * ItemList JSON-LD. Helps Google understand a listing page as an
  * ordered collection of entities. Each item carries position + url;
@@ -30,7 +32,7 @@ export function ItemListJsonLd({ items }: { items: ListItemRef[] }) {
     <script
       type="application/ld+json"
       // eslint-disable-next-line react/no-danger
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(json) }}
+      dangerouslySetInnerHTML={{ __html: jsonLd(json) }}
     />
   );
 }

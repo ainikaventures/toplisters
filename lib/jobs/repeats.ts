@@ -46,15 +46,6 @@ export function onePerGroup(filters: Prisma.Sql): Prisma.Sql {
       AND (${filters}))`;
 }
 
-/** Same, for lists already in memory and in display order. */
-export function dropRepeats<T extends Pick<Job, "id" | "groupId">>(jobs: T[]): T[] {
-  const seen = new Set<string>();
-  return jobs.filter((j) => {
-    const key = j.groupId ?? j.id;
-    return !seen.has(key) && Boolean(seen.add(key));
-  });
-}
-
 export type ListedJob = Job & { locationCount?: number };
 
 /** Load jobs in the given order, with how many cities each is open in. */

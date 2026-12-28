@@ -4,7 +4,7 @@ import type { Job } from "@/lib/generated/prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { slugify } from "@/lib/slug";
-import { locationLabel, salaryLabel, relativeTime } from "@/lib/format";
+import { jobTypeLabel, locationLabel, salaryLabel, relativeTime } from "@/lib/format";
 import { LocationBadge } from "@/app/_components/LocationBadge";
 import { getSource, jobAttribution } from "@/lib/sources";
 import { HeroBanner } from "./_components/HeroBanner";
@@ -205,7 +205,13 @@ export default async function JobDetailPage({
           {job.city ? <span>{job.city}</span> : null}
           <LocationBadge countryCode={job.countryCode} />
           {salary ? <span>{salary}</span> : null}
+          {jobTypeLabel(job.jobType) ? <span>{jobTypeLabel(job.jobType)}</span> : null}
           <span>Posted {relativeTime(job.postedDate)}</span>
+          {job.closingDate ? (
+            <span>
+              Closes {job.closingDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
+            </span>
+          ) : null}
           {job.workMode !== "unknown" ? (
             <span className="rounded-full border border-foreground/15 px-2 py-0.5 text-xs uppercase tracking-wider">
               {job.workMode}

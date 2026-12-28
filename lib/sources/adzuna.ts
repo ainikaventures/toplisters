@@ -71,7 +71,6 @@ function countryToIso2(country: string): string {
 }
 
 const CONTRACT_TYPE_MAP: Record<string, $Enums.JobType> = {
-  permanent: "full_time",
   contract: "contract",
   contractor: "contract",
   temporary: "temp",
@@ -92,7 +91,7 @@ function pickJobType(
   if (CONTRACT_TYPE_MAP[ct]) return CONTRACT_TYPE_MAP[ct];
   const tt = (contractTime ?? "").toLowerCase();
   if (CONTRACT_TIME_MAP[tt]) return CONTRACT_TIME_MAP[tt];
-  return "full_time";
+  return "unknown";
 }
 
 function sleep(ms: number): Promise<void> {

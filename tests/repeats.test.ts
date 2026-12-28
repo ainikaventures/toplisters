@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fingerprint, normalizeTitle, repeatKey, sameAdvert, type RepeatInput } from "../lib/classify/repeats";
+import { capPerCompany, dropRepeats, fingerprint, normalizeTitle, repeatKey, sameAdvert, type RepeatInput } from "../lib/classify/repeats";
 import { titleScore, titleWords } from "../lib/classify/similar";
-import { capPerCompany } from "../lib/jobs/listing";
-import { dropRepeats } from "../lib/jobs/repeats";
 
 // RAC text is copied from live adverts (28 December 2026).
 const RAC_SWINDON =

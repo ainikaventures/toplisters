@@ -5,7 +5,7 @@ import {
   type Job,
   type Subscriber,
 } from "@/lib/generated/prisma/client";
-import { dropRepeats } from "@/lib/jobs/repeats";
+import { dropRepeats } from "@/lib/classify/repeats";
 import { slugify } from "@/lib/slug";
 import { TELEGRAM_CHANNEL_URL } from "@/lib/social/links";
 import { countryName, locationLabel, salaryLabel } from "@/lib/format";

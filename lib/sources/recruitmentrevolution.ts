@@ -91,7 +91,8 @@ function pickJobType(types: string[]): $Enums.JobType {
   if (/contract|freelance/.test(joined)) return "contract";
   if (/temp/.test(joined)) return "temp";
   if (/intern/.test(joined)) return "internship";
-  return "full_time";
+  if (/full.?time/.test(joined)) return "full_time";
+  return "unknown";
 }
 
 function pickExperience(title: string): $Enums.ExperienceLevel {

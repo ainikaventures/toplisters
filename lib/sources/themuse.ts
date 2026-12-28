@@ -186,7 +186,7 @@ class TheMuseSource implements JobSource {
         salaryMax: null,
         salaryCurrency: null,
         salaryPeriod: null,
-        jobType: intern ? "internship" : "full_time",
+        jobType: intern ? "internship" : "unknown",
         workMode: remote ? "remote" : "onsite",
         experienceLevel: pickLevel(item.levels),
         category,

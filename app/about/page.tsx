@@ -87,8 +87,7 @@ export default function AboutPage() {
           <Link href="/sources" className="underline-offset-2 hover:underline">
             sources page
           </Link>
-          . We run no ads, link every listing back to the original posting,
-          and respect each provider&apos;s terms — if a source&apos;s terms
+          . We link every listing back to the original posting and respect each provider&apos;s terms — if a source&apos;s terms
           change, we pull it. We&apos;re building in public; spot something
           missing or wrong? The repo is at{" "}
           <a
@@ -104,7 +103,7 @@ export default function AboutPage() {
 
         <h2 className="mt-10 text-lg font-semibold">Keeping it free</h2>
         <p className="mt-3 text-sm leading-relaxed text-foreground/75">
-          Toplisters is free and ad-free, and every listing is free to view.
+          Toplisters is free to use, and every listing is free to view.
           If you&apos;d like to help cover the hosting bill, you can{" "}
           <a
             href="https://github.com/sponsors/ainikaventures"
@@ -120,9 +119,13 @@ export default function AboutPage() {
 
         <h2 className="mt-10 text-lg font-semibold">Posting a role</h2>
         <p className="mt-3 text-sm leading-relaxed text-foreground/75">
-          Free job posting (with magic-link confirmation, no account
-          needed) is on the immediate roadmap. Until that lands, reach out
-          to{" "}
+          Employers can{" "}
+          <Link href="/post-a-job" className="underline-offset-2 hover:underline">
+            post a job for free
+          </Link>
+          . You don&apos;t need an account: confirm by email, and we review
+          each post before it goes live. For a custom careers page or a
+          sponsored listing, contact{" "}
           <a
             href="https://lyrava.com"
             target="_blank"
@@ -130,9 +133,8 @@ export default function AboutPage() {
             className="underline-offset-2 hover:underline"
           >
             Lyrava
-          </a>{" "}
-          if you want to discuss a custom careers page or a sponsored
-          listing.
+          </a>
+          .
         </p>
       </main>
     </div>

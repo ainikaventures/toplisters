@@ -83,3 +83,26 @@ export function similarity(a: Fingerprint, b: Fingerprint): number {
 export function sameAdvert(a: Fingerprint | null, b: Fingerprint | null): boolean {
   return a != null && b != null && a.terms === b.terms && similarity(a, b) >= NEAR_IDENTICAL;
 }
+
+/** Keep the first of each group, for lists already in display order. */
+export function dropRepeats<T extends Pick<Job, "id" | "groupId">>(jobs: T[]): T[] {
+  const seen = new Set<string>();
+  return jobs.filter((j) => {
+    const key = j.groupId ?? j.id;
+    return !seen.has(key) && Boolean(seen.add(key));
+  });
+}
+
+/** Keep at most `max` per company; the overflow only fills otherwise empty slots. */
+export function capPerCompany<T extends { companyName: string }>(jobs: T[], max: number, take: number): T[] {
+  const used = new Map<string, number>();
+  const kept: T[] = [];
+  const extra: T[] = [];
+  for (const j of jobs) {
+    const key = normalizeCompany(j.companyName) || j.companyName;
+    const n = used.get(key) ?? 0;
+    used.set(key, n + 1);
+    (n < max ? kept : extra).push(j);
+  }
+  return [...kept, ...extra].slice(0, take);
+}

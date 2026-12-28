@@ -5,12 +5,8 @@ import { normalizedSalaryUsd, salaryLabel, salaryRangeText } from "../lib/format
 import { ashbySalary, greenhouseSalary, leverSalary } from "../lib/sources/ats-salary";
 import { reed } from "../lib/sources/reed";
 import { adzuna } from "../lib/sources/adzuna";
-import { JobJsonLd } from "../app/job/[id]/[slug]/_components/JobJsonLd";
+import { jobPosting } from "../lib/seo/job-posting";
 import type { Job } from "../lib/generated/prisma/client";
-import React from "react";
-
-// tsx compiles the page component's JSX to React.createElement.
-(globalThis as { React?: typeof React }).React = React;
 
 const base: SalaryInput = {
   salaryMin: null, salaryMax: null, salaryCurrency: null, salaryPeriod: null,
@@ -25,11 +21,11 @@ const fromText = (descriptionText: string, countryCode = "GB") =>
 function surfaces(s: ReturnType<typeof resolveSalary>) {
   const job = {
     ...s, id: "1", source: "reed", title: "x", companyName: "x", jobType: "contract",
-    postedDate: new Date(), descriptionHtml: "x", descriptionText: "x", skills: [],
+    postedDate: new Date(), descriptionHtml: "x", descriptionText: "word ".repeat(40), skills: [], isActive: true, closingDate: null, applyUrl: "https://x.test",
     workMode: "onsite", countryCode: "GB",
   } as unknown as Job;
-  const html = JobJsonLd({ job, siteUrl: "https://example.com" })!.props.dangerouslySetInnerHTML.__html;
-  return { page: salaryLabel(s), api: salaryRangeText(s), markup: JSON.parse(html).baseSalary };
+  const markup = jobPosting(job, "https://example.com") as { baseSalary?: any };
+  return { page: salaryLabel(s), api: salaryRangeText(s), markup: markup.baseSalary };
 }
 
 test("Cleaner £13–£15 with no stated period shows nothing anywhere", () => {

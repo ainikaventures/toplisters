@@ -1,113 +1,118 @@
-import { resolveCountry } from "./countries";
+import { isCanadianProvince, resolveCountry, resolveUsState } from "./countries";
 
 export interface ParsedLocation {
   city: string | null;
   region: string | null;
   countryCode: string | null;
+  /** US state when the location names one. */
+  usState: string | null;
+  /** The country came from a bare two-letter code, which may be something else. */
+  weakCountry: boolean;
   isRemote: boolean;
   raw: string;
 }
 
 const REMOTE_HINTS = /\b(remote|anywhere|work[\s-]?from[\s-]?home|wfh|distributed)\b/i;
 
-// US state codes that COLLIDE with ISO-2 country codes. When a location
-// like "San Francisco, CA" arrives, the right-most-segment-as-country
-// pass treats "CA" as Canada by default — but for the typical "City, ST"
-// US convention with a preceding city segment, that's wrong. Demoting
-// ambiguous trailing tokens to "region" lets the geocoder fall through
-// to a fuzzy global lookup, where the higher-population US city usually
-// wins (San Francisco, CA US >> any San Francisco in Canada).
-//
-// We list ALL US state codes (not just colliders) so adding new country-
-// code aliases later doesn't silently regress this path. Single-segment
-// inputs like "CA" alone are NOT demoted — those legitimately mean Canada.
-const US_STATE_CODES = new Set<string>([
-  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA",
-  "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD",
-  "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ",
-  "NM", "NY", "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC",
-  "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY", "DC",
-]);
+// Usual short names → how GeoNames spells the city.
+const CITY_ALIASES: Record<string, string> = {
+  "new york": "New York City",
+  nyc: "New York City",
+  sf: "San Francisco",
+  bangalore: "Bengaluru",
+  zurich: "Zürich",
+};
+
+/** "Paris; Berlin" / "NYC • SF" / "Dublin OR Paris" → each place on its own. */
+export function splitLocations(raw: string): string[] {
+  return raw.split(/[;•]|\s+or\s+/i).map((s) => s.trim()).filter(Boolean);
+}
 
 /**
- * Parse a free-form location string from a job posting into structured
- * components. Tolerant of the messy reality: "Coventry, UK", "New York, NY",
- * "Remote — EU", "Berlin · Germany", " London ".
+ * Split one free-form location into city, region and country. Purely lexical:
+ * lib/geocoding/lookup.ts checks the pieces against real places.
  *
- * Strategy:
- * 1. Detect remote markers up-front (still try to extract a country/region
- *    if present — many "Remote, UK" jobs anchor to a country).
- * 2. Split on common separators (`,`, `·`, `—`, `–`, `-`, `|`, `/`).
- * 3. Resolve the right-most segment as country (most postings end with the
- *    country); fall back to scanning all segments.
- * 4. The next segment is region/state; the first segment is city.
- *
- * The lookup layer (lib/geocoding/lookup.ts) decides how to use these
- * pieces — this parser stays purely lexical.
+ * The right-most segment that names a country wins, because most postings put
+ * the country last. "City, ST" keeps the state apart from the country, since
+ * CA, IN, DE and others are both.
  */
 export function parseLocation(raw: string | null | undefined): ParsedLocation {
   const input = (raw ?? "").trim();
-  if (!input) {
-    return { city: null, region: null, countryCode: null, isRemote: false, raw: "" };
-  }
-
   const isRemote = REMOTE_HINTS.test(input);
+  const empty: ParsedLocation = {
+    city: null, region: null, countryCode: null, usState: null, weakCountry: false, isRemote, raw: input,
+  };
+  if (!input || /^n\/?a$/i.test(input)) return empty;
 
-  const segments = input
-    .split(/[,·—–|/]| - /)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  // "Bangalore - EC" is an office code, not Ecuador. "London - UK" is fine.
+  const officeCode = /[^,\s]\s+-\s+([A-Z]{2})$/.exec(input);
+  const cleaned =
+    officeCode && !isRemote && !["US", "UK", "GB"].includes(officeCode[1])
+      ? input.slice(0, input.lastIndexOf("-")).trim()
+      : input;
 
-  if (segments.length === 0) {
-    return { city: null, region: null, countryCode: null, isRemote, raw: input };
-  }
+  const segments = cleaned
+    .replace(/\b(US|USA|UK)\s*[-:]\s*/g, "$1, ") // "US-Seattle"
+    .replace(/\((.*?)\)/g, ", $1")
+    .split(/[,·—–|/:]| - /)
+    .map((s) => {
+      const place = s.replace(REMOTE_HINTS, "").trim(); // "Remote India"
+      return resolveCountry(place) ? place : s.trim();
+    })
+    .filter((s) => s && !(REMOTE_HINTS.test(s) && !resolveCountry(s)));
 
-  // Try every segment for a country code resolution; the right-most match wins
-  // (most postings put country last). Strip out any "Remote" / "Anywhere"
-  // tokens so they don't poison the city slot.
   let countryCode: string | null = null;
+  let weakCountry = false;
   let countryIdx = -1;
   for (let i = segments.length - 1; i >= 0; i--) {
-    const code = resolveCountry(segments[i]);
-    if (code) {
-      countryCode = code;
+    // "San Francisco, CA" is California; "CA" alone is Canada.
+    if (i >= 1 && resolveUsState(segments[i])) continue;
+    countryCode = resolveCountry(segments[i]);
+    if (countryCode) {
       countryIdx = i;
+      weakCountry = /^[A-Z]{2}$/.test(segments[i]);
       break;
     }
   }
 
-  // Disambiguate US-state-vs-country-code collisions. "San Francisco, CA"
-  // had been resolving to Canada because the right-most-as-country pass
-  // accepts "CA" as ISO-2 for Canada. When a 2-letter trailing token IS
-  // a US state code AND there's a preceding city segment, demote it: the
-  // geocoder's fuzzy fallback then picks the larger US city by population.
-  // Single-segment inputs ("CA") are NOT demoted — those legitimately mean
-  // Canada and the country-centroid path keeps working.
-  if (countryCode && countryIdx >= 1) {
-    const matched = segments[countryIdx].toUpperCase();
-    if (matched.length === 2 && US_STATE_CODES.has(matched)) {
-      countryCode = null;
-      countryIdx = -1;
+  // "US Remote", "Remote in the US"
+  if (!countryCode && isRemote) countryCode = resolveCountry(/\b(US|USA|UK)\b/.exec(cleaned)?.[1]);
+
+  const rest = segments.filter((s, i) => i !== countryIdx && !(countryCode && /^(US|USA|UK)$/.test(s)));
+  const isPlace = (s: string) => !CITY_ALIASES[s.toLowerCase()] && s.toLowerCase() !== "washington";
+
+  let usState: string | null = null;
+  if (!countryCode || countryCode === "US") {
+    // First segment is a city, unless it can only be a state ("Colorado").
+    const at = rest.findIndex((s, i) => resolveUsState(s) && (i > 0 || (isPlace(s) && s.length > 2)));
+    if (at >= 0) {
+      usState = resolveUsState(rest[at]);
+      rest.splice(at, 1);
+    }
+  }
+  if (!countryCode && !usState) {
+    const at = rest.findIndex((s, i) => i > 0 && isCanadianProvince(s));
+    if (at >= 0) {
+      countryCode = "CA";
+      rest.splice(at, 1);
     }
   }
 
-  // Discard pure-remote tokens from the location segments before assigning.
-  const meaningful = segments
-    .map((s, i) => ({ s, i }))
-    .filter(({ s, i }) => i === countryIdx || !REMOTE_HINTS.test(s));
-
-  // Re-index: the first non-country, non-remote segment is the city; the next
-  // is the region. Remove the country segment from this list.
-  const nonCountry = meaningful.filter(({ i }) => i !== countryIdx).map(({ s }) => s);
-
-  const city = nonCountry[0] ?? null;
-  const region = nonCountry[1] ?? null;
-
+  const city = rest[0] ?? null;
   return {
-    city: city || null,
-    region: region || null,
+    ...empty,
+    city: city ? (CITY_ALIASES[city.toLowerCase()] ?? city) : null,
+    region: rest[1] ?? null,
     countryCode,
-    isRemote,
-    raw: input,
+    usState,
+    weakCountry,
   };
+}
+
+/** Some boards (Cloudflare) put "Hybrid" in the location and the place in offices. */
+export function pickLocation(name: string | undefined, offices: { name?: string }[] | undefined): string {
+  const places = (offices ?? []).map((o) => o.name?.trim()).filter(Boolean).join("; ");
+  const stated = name?.trim() ?? "";
+  const onlyWorkMode = /^((hybrid|in-office|on-?site|distributed)[;,/\s]*)+$/i.test(stated);
+  return (onlyWorkMode ? places || stated : stated || places) || "Unknown";
 }
