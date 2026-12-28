@@ -1,8 +1,8 @@
 # Deploying Toplisters on Coolify
 
 Toplisters runs on a dedicated server managed by **Coolify** (Traefik v3
-reverse proxy, automatic TLS). GitHub builds the images when `main` changes, and
-Coolify downloads them when you press **Deploy** (§6); the web container updates
+reverse proxy, automatic TLS). GitHub builds the images when `main` changes, then
+moves the `production` branch, which makes Coolify deploy them (§6); the web container updates
 the database before it starts serving. There is no `ssh + deploy.sh` step anymore (see
 [Legacy VPS path](#legacy-vps-path-removed)).
 
@@ -308,19 +308,22 @@ if a migration is missing. Also open a real page, such as `/jobs`.
 publishes them to `ghcr.io/ainikaventures/toplisters-web` and `-worker`. The
 server never builds: that froze its disks on 28 December 2026.
 
-**To deploy:** merge to `main`, wait for the **Images** workflow to go green,
-then press **Deploy** in Coolify. Check `/api/health` and `/jobs` afterwards.
+**To deploy:** merge to `main`. When both images are published, the workflow
+moves the `production` branch to that commit and Coolify's Auto Deploy does the
+rest. Check `/api/health` and `/jobs` afterwards. Never commit to `production`.
 
 **To go back:** set `IMAGE_TAG` in Coolify to the full commit id of an earlier
 version and deploy. Remove it to follow `latest` again. Database updates are not
 undone. Versions from before this workflow existed have no published image.
 
 **Set up once:**
-1. In Coolify, turn **Auto Deploy** off. Otherwise it deploys as soon as `main`
-   changes, before the new images exist.
-2. After the first run on `main`, make both packages public on GitHub (Packages →
-   the package → Package settings → Change visibility), so the server can
-   download them without a login. They hold only this public repo's code.
+1. In Coolify, change the app's branch from `main` to `production` and leave
+   **Auto Deploy** on. If it still watched `main`, it would deploy before the new
+   images exist.
+2. The first run on `main` stops before deploying, because new packages are
+   private. Make both public on GitHub (Packages → the package → Package settings
+   → Change visibility), then re-run the failed job. They hold only this public
+   repo's code.
 
 `NEXT_PUBLIC_*` values are fixed in the pages when the image is built, so they
 are set in `images.yml`; changing them in Coolify does not change the pages.

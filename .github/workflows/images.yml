@@ -3,7 +3,8 @@
 #
 # Pull requests: build and start the images, publish nothing.
 # Push to main: also publish them to ghcr.io, tagged with the commit. `latest`
-# moves only once both are published. Deploying is a separate step (DEPLOY.md §6).
+# moves only once both are published. Then the `production` branch moves to that
+# commit, and Coolify, which watches it, deploys (DEPLOY.md §6).
 name: Images
 
 on:
@@ -93,12 +94,13 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker push "$REGISTRY/toplisters-${{ matrix.image }}:${{ github.sha }}"
 
-  latest:
+  release:
     if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: write
       packages: write
     steps:
       - name: Point latest at this commit
@@ -110,3 +112,18 @@ jobs:
             docker buildx imagetools create \
               -t "$REGISTRY/toplisters-$image:latest" "$REGISTRY/toplisters-$image:${{ github.sha }}"
           done
+
+      - name: Check the server can download them
+        run: |
+          docker logout ghcr.io
+          for image in web worker; do
+            docker manifest inspect "$REGISTRY/toplisters-$image:latest" > /dev/null || {
+              echo "::error::toplisters-$image is private. Make it public (DEPLOY.md §6), then re-run this job."
+              exit 1
+            }
+          done
+
+      - name: Move production, which makes Coolify deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PATCH "repos/${{ github.repository }}/git/refs/heads/production" -f sha="${{ github.sha }}" -F force=false
