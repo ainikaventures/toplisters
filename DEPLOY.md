@@ -59,6 +59,7 @@ overridable with `INTERVAL_MIN_<SOURCE>` env vars.
 | Mark stale jobs inactive | daily 03:15 | `maintenance:mark-stale` | `npm run enqueue -- mark-stale` |
 | Find UK employers in every county (Reed) and check the sponsor register | Sundays 01:00 | `maintenance:find-uk-companies` | `npm run uk-companies -- find`, then `-- sponsors` |
 | Find company websites and careers pages, 400 at a time | every 3 hours from 01:50 | `maintenance:find-company-websites` | `npm run uk-companies -- websites` |
+| Check UK employers against the Companies House file (490 MB download, streamed) | Mondays 02:00 | `maintenance:check-companies-house` | `npm run uk-companies -- registry` |
 | Email digests | daily 09:00 | `maintenance:send-digests` | `npm run send-digests` |
 | Social auto-posting | 08:30, 12:30, 17:30 | `maintenance:post-to-social` | `npm run post-to-social` (`-- --dry` to preview) |
 

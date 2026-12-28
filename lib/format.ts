@@ -232,3 +232,6 @@ export function salaryRangeText(args: {
   const period = salaryPeriod ? PERIOD_WORD[salaryPeriod] : null;
   return period ? `${amount} / ${period}` : amount;
 }
+
+/** Whether a job's category says anything useful. */
+export const hasCategory = (category: string | null | undefined): category is string => !!category && category.toLowerCase() !== "other";

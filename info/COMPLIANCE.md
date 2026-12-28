@@ -86,6 +86,10 @@ label / a follow link, respectively).
   so one source's companies can be removed if its terms require it.
 - **Adzuna needs a decision.** Its terms require all data acquired from it to be
   removed when the agreement ends, and restrict combining it with other sources.
+- Employers are checked against the free Companies House company file. Schools,
+  councils and NHS trusts are not on it, so "not found" is never shown.
+- Company pages list closed jobs too, except Adzuna's, whose terms say closed
+  jobs must be removed (`lib/jobs/visible.ts`).
 - `lib/companies/website.ts` reads the home page and at most two careers links
   on a company's own site. It follows robots.txt, names itself in the user agent
   and stops when a site blocks it. It never works around a block.

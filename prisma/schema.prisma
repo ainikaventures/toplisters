@@ -147,6 +147,7 @@ model Job {
   @@index([flexibleVisa, isActive])
   @@index([isFeatured(sort: Desc), postedDate(sort: Desc)])
   @@index([lastSeenAt])
+  @@index([companyName])
   @@map("jobs")
 }
 
@@ -281,6 +282,15 @@ model Company {
   websiteCheckedAt DateTime? @map("website_checked_at")
   licensedSponsor  Boolean?  @map("licensed_sponsor") // null = not checked
   sponsorRoutes    String[]  @default([]) @map("sponsor_routes")
+  // Companies House (lib/companies/registry.ts). siteNumbers are the numbers
+  // shown on the company's website; companyNumber is the confirmed one.
+  siteNumbers       String[]  @default([]) @map("site_numbers")
+  companyNumber     String?   @map("company_number")
+  legalName         String?   @map("legal_name")
+  registeredStatus  String?   @map("registered_status")
+  sicCodes          String[]  @default([]) @map("sic_codes")
+  industry          String? // slug from lib/companies/industries.ts
+  registryCheckedAt DateTime? @map("registry_checked_at")
   locations        CompanyLocation[]
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
@@ -288,6 +298,7 @@ model Company {
   @@index([jobCount(sort: Desc)])
   @@index([normalizedName])
   @@index([ukEmployer, jobCount(sort: Desc)])
+  @@index([industry])
   @@map("companies")
 }
 

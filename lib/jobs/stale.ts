@@ -14,6 +14,7 @@ import {
   type VisaPathwayRecomputeStats,
 } from "@/lib/jobs/recompute-visa-pathways";
 import { findOnReed, findWebsites, markSponsors, saveFound } from "@/lib/companies/uk";
+import { checkRegistry } from "@/lib/companies/registry";
 import { rebuildCompanies, type CompanyRebuildStats } from "@/lib/companies/rebuild";
 
 const STALE_DAYS = 30;
@@ -77,6 +78,9 @@ export function createMaintenanceWorker(): Worker<unknown, MaintenanceJobResult>
           const { jobs, failed, found } = await findOnReed(3);
           const saved = await saveFound(found, "reed");
           return { uk: { jobs, failed, ...saved, sponsors: await markSponsors() } };
+        }
+        case "check-companies-house": {
+          return { uk: await checkRegistry() };
         }
         case "find-company-websites": {
           return { uk: await findWebsites(400) };

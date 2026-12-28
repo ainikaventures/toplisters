@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { companyKey, isAgencyName } from "../lib/companies/names";
 import { careersLinks, detectPlatform, guessDomains, isCompanySite, robotsAllows } from "../lib/companies/website";
 import { COUNTIES, countyByCode } from "../lib/uk/counties";
+import { industryBySlug, industryFromSic } from "../lib/companies/industries";
+import { numbersOnSite, pickRegistered, searchableKeys } from "../lib/companies/registry-match";
+import { hasPublicPage } from "../lib/jobs/visible";
 
 test("company names: only legal endings are dropped", () => {
   assert.equal(companyKey("Breedon Group plc"), companyKey("Breedon Group"));
@@ -74,4 +77,48 @@ test("robots.txt is respected", () => {
   assert.equal(robotsAllows("User-agent: *\nDisallow: /", "/"), false);
   assert.equal(robotsAllows("User-agent: BadBot\nDisallow: /\n\nUser-agent: *\nDisallow: /admin", "/careers"), true);
   assert.equal(robotsAllows("User-agent: *\nDisallow: /careers\nAllow: /careers/jobs", "/careers/jobs"), true);
+});
+
+test("registration numbers on a website", () => {
+  assert.deepEqual(numbersOnSite("Registered in England and Wales. Company number 3412345"), ["03412345"]);
+  assert.deepEqual(numbersOnSite("Company Registration No: SC 123456"), ["SC123456"]);
+  assert.deepEqual(numbersOnSite("Call us on 01234567 today"), []);
+});
+
+const reg = (name: string, number: string, status = "Active") => ({ name, number, status, town: "EXETER", sic: [] });
+const near = () => true;
+const employer = (name: string) => ({ name, companyNames: [name], siteNumbers: [] });
+
+test("Companies House: an employer is confirmed only when it is clear which company it is", () => {
+  const e = employer("Cavanna Homes");
+  assert.equal(pickRegistered(e, [], [reg("CAVANNA HOMES LIMITED", "1")], near)?.number, "1");
+  assert.equal(pickRegistered(e, [], [reg("CAVANNA HOMES LIMITED", "1"), reg("CAVANNA HOMES LLP", "2")], near), null);
+  assert.equal(pickRegistered(e, [], [reg("CAVANNA HOMES LIMITED", "1"), reg("CAVANNA HOMES LLP", "2", "Liquidation")], near)?.number, "1");
+  // Same name, but registered nowhere near where it hires: could be another firm.
+  assert.equal(pickRegistered(employer("Oliver James"), [], [reg("OLIVER JAMES LTD", "5")], () => false), null);
+  assert.equal(pickRegistered(employer("Oliver James Ltd"), [], [reg("OLIVER JAMES LTD", "5")], () => false)?.number, "5");
+  // The number on its own site wins, unless it is plainly another firm's.
+  assert.equal(pickRegistered(employer("ASDA"), [reg("ASDA STORES LIMITED", "3")], [], near)?.number, "3");
+  assert.equal(pickRegistered(employer("ASDA"), [reg("PIXEL WEB DESIGN LTD", "4")], [], near), null);
+});
+
+test("a one-word name is not looked up unless it is a legal name", () => {
+  assert.deepEqual(searchableKeys(employer("DRIVE")), []);
+  assert.deepEqual(searchableKeys(employer("Tildenet Ltd")), ["tildenet"]);
+  assert.deepEqual(searchableKeys(employer("Home Instead")), ["home instead"]);
+});
+
+test("industry from the official codes", () => {
+  assert.equal(industryFromSic(["41202"])?.name, "Construction");
+  assert.equal(industryFromSic(["70100", "47110"])?.name, "Retail"); // head office first
+  assert.equal(industryFromSic(["99999"]), null);
+  assert.equal(industryBySlug("social-care")?.name, "Social care");
+});
+
+test("closed jobs keep a page, except Adzuna's and unapproved posts", () => {
+  const job = { isActive: false, moderationStatus: "approved", source: "reed" };
+  assert.equal(hasPublicPage(job), true);
+  assert.equal(hasPublicPage({ ...job, source: "adzuna" }), false);
+  assert.equal(hasPublicPage({ ...job, source: "adzuna", isActive: true }), true);
+  assert.equal(hasPublicPage({ ...job, moderationStatus: "pending" }), false);
 });

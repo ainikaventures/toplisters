@@ -1,3 +1,5 @@
+import { industryBySlug } from "@/lib/companies/industries";
+import Link from "next/link";
 import type { Metadata } from "next";
 import type { $Enums } from "@/lib/generated/prisma/client";
 import {
@@ -84,6 +86,7 @@ export default async function JobsPage({
     q: pickString(params.q),
     country: pickString(params.country),
     category: pickString(params.category),
+    industry: industryBySlug(pickString(params.industry))?.slug ?? null,
     workMode: pickEnum<$Enums.WorkMode>(params.workMode, WORK_MODE_VALUES),
     jobType: pickEnum<$Enums.JobType>(params.jobType, JOB_TYPE_VALUES),
     collarType: pickEnum<$Enums.CollarType>(params.collarType, COLLAR_VALUES),
@@ -92,6 +95,7 @@ export default async function JobsPage({
     visaSponsor: pickEnum<VisaSponsorFilter>(params.visaSponsor, VISA_VALUES),
   };
   const page = Math.max(1, pickInt(params.page) ?? 1);
+  const industry = industryBySlug(filters.industry);
 
   const [{ jobs, total }, facets] = await Promise.all([
     fetchJobs(filters, page),
@@ -122,10 +126,12 @@ export default async function JobsPage({
       <TrackJobsList listType="all" totalJobs={total} />
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Browse jobs</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{industry ? `${industry.name} jobs` : "Browse jobs"}</h1>
           <p className="text-sm text-foreground/60">
             {total.toLocaleString()} active {total === 1 ? "role" : "roles"}
             {filters.q ? ` matching "${filters.q}"` : ""}
+            {industry ? " at companies in this industry. " : null}
+            {industry ? <Link href="/jobs" className="underline underline-offset-2">See all jobs</Link> : null}
           </p>
         </div>
       </header>

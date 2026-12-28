@@ -33,6 +33,7 @@ const EMPTY_FILTERS: JobFilters = {
   q: null,
   country: null,
   category: null,
+  industry: null,
   workMode: null,
   jobType: null,
   collarType: null,
