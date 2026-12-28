@@ -68,6 +68,9 @@ export async function SiteFooter() {
           <Link href="/privacy" className="hover:text-foreground">
             Privacy
           </Link>
+          <Link href="/terms" className="hover:text-foreground">
+            Terms
+          </Link>
           {/* Voluntary, cost-recovery only (no paywall / no gated data) —
               keeps the site non-commercial for the job-API free tiers.
               See info/COMPLIANCE.md. */}
