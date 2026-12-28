@@ -88,12 +88,12 @@ revoke with `npm run apikey -- revoke <prefix>`). Missing/invalid → `401`.
 | `near` + `radius_mi` | Geo gate: `near=lat,lng` (e.g. `52.4068,-1.5197`) + radius in miles. Candidate-agnostic — no baked-in origin |
 | `salary_min` + `salary_period` | Salary floor (integer) per `salary_period` (`hourly`\|`daily`\|`weekly`\|`monthly`\|`yearly`; default yearly), in the `country` currency (USD without one). Compared on yearly equivalents. `salary_period` also limits results to jobs paid that way. Excludes jobs with no known salary |
 | `source_type` | `direct` (employer/ATS apply link) \| `aggregator` (provider wrapper) |
-| `visa_sponsor` | `offered` \| `not_offered` \| `unknown` — parsed from the description |
+| `visa_sponsor` | `offered` \| `not_offered` \| `unknown` — from a sentence in the advert. Refusals and "must have the right to work" always win; "some roles only" is `unknown` with `visa_sponsorship.conditional: true` |
 | `licensed_sponsor` | `true` \| `false` — employer is on the UK Register of Licensed Sponsors (Workers). `true` is a positive signal; on the register ≠ guaranteed for a given role, but NOT on it ⇒ can't sponsor (reliable negative) |
 | `sponsor_route` | exact route name, e.g. `Skilled Worker` — employer is licensed for that visa route |
 | `flexible_visa` | `true` \| `false` — a high-freedom visa pathway (PR / self-sponsored / portable) applies in the job's country |
 | `visa_scheme` | exact scheme name, e.g. `Critical Skills Employment Permit` — country offers that pathway for the role |
-| `visa_viable` | `true` \| `false` — **unified, any-country** viability: `flexible_visa` OR JD offers sponsorship OR a licensed UK employer that doesn't deny it. One flag for "this role is workable on a visa" |
+| `visa_viable` | `true` \| `false` — **unified, any-country** viability: `flexible_visa` OR JD offers sponsorship (for this or some roles) OR a UK employer whose name exactly matches the licensed register and doesn't deny it. One flag for "this role is workable on a visa" |
 | `since` (alias `posted_after`) | ISO-8601 date/datetime — jobs posted on/after (for incremental scans) |
 | `page` | 1-based page (default 1) |
 | `per_page` | default 100, max 200 |
@@ -112,17 +112,17 @@ sources), `apply_url_direct` (the direct employer/source link — present for
 `source_type: "direct"`, null for aggregator wrappers), `source`,
 `source_type` (`direct` | `aggregator`), `visa_sponsor`
 (`offered` | `not_offered` | `unknown`),
-`visa_sponsorship` (`{available: true|false|null, status, details}` — the
+`visa_sponsorship` (`{available: true|false|null, status, conditional, details}` — the
 yes/no boolean plus the supporting sentence from the description, or null),
 `employer_licensed_sponsor` (`true|false|null` — UK register check on the
 employer; null = not checked / non-UK), `sponsor_routes[]` (exact gov.uk route
 names, e.g. `"Scale-up"`, `"Skilled Worker"`), `scaleup_sponsor`
 (`true|false` — employer holds the UK Scale-up route), `sponsor_rating`
 (`A|B|null`), `sponsor_match_confidence` (`high|medium|low|null`),
-`sponsorship_likely` (UK-only: `employer_licensed_sponsor === true` **and**
+`sponsorship_likely` (UK-only: `employer_licensed_sponsor === true` with `high` match confidence **and**
 `visa_sponsor !== "not_offered"`),
 `visa_pathways[]` (`{name, country, freedom: high|medium, blurb, threshold_met:
-true|false|null}` — freedom-oriented schemes for the job's country),
+true|false|null, needs_sponsor}` — freedom-oriented schemes for the job's country),
 `flexible_visa` (any high-freedom scheme applies),
 `visa_viable` (unified any-country viability — see filter table),
 `fit_flags[]`

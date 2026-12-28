@@ -179,6 +179,7 @@ export function JobsFilters({
           onChange={handleSelectChange}
         >
           <option value="offered">Sponsorship offered</option>
+          <option value="conditional">Offered for some roles</option>
           <option value="not_offered">No sponsorship</option>
           <option value="unknown">Not stated</option>
         </SelectField>

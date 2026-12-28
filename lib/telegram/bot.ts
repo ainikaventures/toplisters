@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { Job } from "@/lib/generated/prisma/client";
+import { storedOfferLabel } from "@/lib/classify/visa-labels";
 import { locationLabel, salaryLabel, workModeLabel } from "@/lib/format";
 import { flagEmoji } from "@/lib/og/flag";
 import { slugify } from "@/lib/slug";
@@ -66,13 +67,13 @@ const HELP_TEXT = [
   "",
   "<b>⚙️ Filters</b>, add these words anywhere:",
   "• <code>remote</code>, <code>hybrid</code> or <code>onsite</code>",
-  "• <code>visa</code> or <code>sponsor</code>: jobs offering visa sponsorship",
+  "• <code>visa</code> or <code>sponsor</code>: jobs whose advert offers visa sponsorship",
   "",
   "<b>⌨️ Commands</b>",
   "/search <i>words</i>: search (same as just typing)",
   "/jobs <i>country</i>: newest jobs in a country, e.g. /jobs india",
   "/remote <i>words</i>: remote jobs only, e.g. /remote designer",
-  "/sponsor <i>words</i>: visa-sponsored jobs, e.g. /sponsor nurse uk",
+  "/sponsor <i>words</i>: jobs offering visa sponsorship, e.g. /sponsor nurse uk",
   "/help: this guide",
   "",
   "<b>💬 In any chat</b>",
@@ -197,7 +198,7 @@ async function handleInline(iq: NonNullable<TgUpdate["inline_query"]>) {
 
   const results = result.jobs.map((job) => {
     const url = jobUrl(job);
-    const meta = [locationLabel({ city: job.city, countryCode: job.countryCode }), salaryLabel(job)].filter(Boolean).join(" · ");
+    const meta = [locationLabel({ city: job.city, countryCode: job.countryCode }), salaryLabel(job), storedOfferLabel(job)].filter(Boolean).join(" · ");
     return {
       type: "article",
       id: job.id,
@@ -236,9 +237,11 @@ function formatJob(job: Job, n?: number): string {
   ]
     .filter(Boolean)
     .join(" · ");
+  const visa = storedOfferLabel(job);
   return [
     `<b>${n ? `${n}. ` : ""}${esc(job.title)}</b>`,
     `${esc(job.companyName)} · ${esc(meta)}`,
+    ...(visa ? [`🛂 ${esc(visa)}`] : []),
     `<a href="${esc(jobUrl(job))}">View job →</a>`,
   ].join("\n");
 }

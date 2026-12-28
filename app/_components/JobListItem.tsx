@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { Job } from "@/lib/generated/prisma/client";
 import { InitialsAvatar } from "@/app/jobs/_components/InitialsAvatar";
 import {
-  locationLabel,
   salaryLabel,
   workModeLabel,
   jobTypeLabel,
@@ -10,7 +9,8 @@ import {
   excerpt,
 } from "@/lib/format";
 import { slugify } from "@/lib/slug";
-import { VisaPathwayBadge } from "./VisaPathwayBadge";
+import { LocationBadge } from "./LocationBadge";
+import { VisaLabels } from "./VisaLabels";
 
 /**
  * Text-rich, always-visible job row — the standard listing card across the
@@ -23,7 +23,6 @@ import { VisaPathwayBadge } from "./VisaPathwayBadge";
  */
 export function JobListItem({ job }: { job: Job }) {
   const href = `/job/${job.id}/${slugify(job.title)}`;
-  const location = locationLabel({ city: job.city, countryCode: job.countryCode });
   const salary = salaryLabel(job);
   const workMode = workModeLabel(job.workMode);
   const jobType = jobTypeLabel(job.jobType);
@@ -62,8 +61,12 @@ export function JobListItem({ job }: { job: Job }) {
 
         <p className="mt-0.5 truncate text-sm text-foreground/70">
           <span className="font-medium text-foreground/80">{job.companyName}</span>
-          <span className="mx-1.5 text-foreground/30">·</span>
-          {location}
+          {job.city ? (
+            <>
+              <span className="mx-1.5 text-foreground/30">·</span>
+              {job.city}
+            </>
+          ) : null}
         </p>
 
         {summary ? (
@@ -72,25 +75,20 @@ export function JobListItem({ job }: { job: Job }) {
           </p>
         ) : null}
 
-        {tags.length > 0 ? (
-          <ul className="mt-2 flex flex-wrap items-center gap-1.5">
-            {tags.map((t) => (
-              <li
-                key={t}
-                className="rounded-full border border-foreground/10 bg-muted px-2 py-0.5 text-xs text-foreground/70"
-              >
-                {t}
-              </li>
-            ))}
-            <li className="relative z-10">
-              <VisaPathwayBadge job={job} />
+        <ul className="mt-2 flex flex-wrap items-center gap-1.5">
+          <li>
+            <LocationBadge countryCode={job.countryCode} />
+          </li>
+          {tags.map((t) => (
+            <li
+              key={t}
+              className="rounded-full border border-foreground/10 bg-muted px-2 py-0.5 text-xs text-foreground/70"
+            >
+              {t}
             </li>
-          </ul>
-        ) : (
-          <div className="mt-2">
-            <VisaPathwayBadge job={job} />
-          </div>
-        )}
+          ))}
+          <VisaLabels job={job} />
+        </ul>
       </div>
 
       <time

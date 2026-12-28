@@ -31,6 +31,8 @@ interface SchemeDef {
   blurb: string;
   /** Annual salary floor in the scheme's native currency, if any. */
   threshold?: { amount: number; currency: string };
+  /** The route needs an employer to sponsor it. */
+  needsSponsor?: boolean;
   /** Employer-licence gate sourced from Task 8. */
   requires?: "licensed_sponsor" | "scaleup_sponsor";
 }
@@ -42,14 +44,17 @@ const COUNTRY_SCHEMES: Record<string, SchemeDef[]> = {
       country: "United Kingdom",
       freedom: "high",
       blurb: "6mo tied, then free",
+      needsSponsor: true,
       requires: "scaleup_sponsor",
     },
     {
       name: "Skilled Worker",
       country: "United Kingdom",
       freedom: "medium",
-      blurb: "tied to sponsor",
-      threshold: { amount: 38700, currency: "GBP" },
+      blurb: "licensed employer",
+      // gov.uk/skilled-worker-visa/your-job, checked 28 December 2026.
+      threshold: { amount: 41700, currency: "GBP" },
+      needsSponsor: true,
       requires: "licensed_sponsor",
     },
   ],
@@ -58,6 +63,7 @@ const COUNTRY_SCHEMES: Record<string, SchemeDef[]> = {
       name: "Critical Skills Employment Permit",
       country: "Ireland",
       freedom: "medium",
+      needsSponsor: true,
       blurb: "9mo tied, then free; Stamp 4 @21mo",
       threshold: { amount: 38000, currency: "EUR" },
     },
@@ -99,6 +105,7 @@ const COUNTRY_SCHEMES: Record<string, SchemeDef[]> = {
       name: "EU Blue Card",
       country: "Germany",
       freedom: "medium",
+      needsSponsor: true,
       blurb: "tied; settle 21–33mo",
       threshold: { amount: 48300, currency: "EUR" },
     },
@@ -114,6 +121,7 @@ const COUNTRY_SCHEMES: Record<string, SchemeDef[]> = {
       name: "Highly Skilled Migrant",
       country: "Netherlands",
       freedom: "medium",
+      needsSponsor: true,
       blurb: "sponsor-tied, fast settlement",
       threshold: { amount: 66000, currency: "EUR" }, // ~30+ salary criterion
     },
@@ -123,6 +131,7 @@ const COUNTRY_SCHEMES: Record<string, SchemeDef[]> = {
       name: "Employment Pass",
       country: "Singapore",
       freedom: "medium",
+      needsSponsor: true,
       blurb: "tied to employer",
       threshold: { amount: 67200, currency: "SGD" }, // ~S$5,600/mo general floor
     },
@@ -151,6 +160,7 @@ export interface VisaPathway {
   freedom: VisaFreedom;
   blurb: string;
   threshold_met: boolean | null;
+  needs_sponsor: boolean;
 }
 
 export interface VisaPathwaysResult {
@@ -167,6 +177,7 @@ export interface PathwayJobInput {
   salaryPeriod: string | null;
   employerLicensedSponsor?: boolean | null;
   sponsorRoutes?: string[];
+  sponsorMatchConfidence?: string | null;
 }
 
 const SCALEUP_ROUTE_RE = /scale[\s-]?up/i;
@@ -191,9 +202,12 @@ function jobUsd(j: PathwayJobInput): number | null {
 export function computeVisaPathways(j: PathwayJobInput): VisaPathwaysResult {
   const schemes = j.countryCode ? COUNTRY_SCHEMES[j.countryCode.toUpperCase()] ?? [] : [];
   const pathways: VisaPathway[] = [];
+  let flexible = false;
+  // Only an exact name match on the register counts as a licensed employer.
+  const strongMatch = j.employerLicensedSponsor === true && j.sponsorMatchConfidence === "high";
 
   for (const s of schemes) {
-    if (s.requires === "licensed_sponsor" && j.employerLicensedSponsor !== true) continue;
+    if (s.requires && !strongMatch) continue;
     if (
       s.requires === "scaleup_sponsor" &&
       !(j.sponsorRoutes ?? []).some((r) => SCALEUP_ROUTE_RE.test(r))
@@ -214,10 +228,11 @@ export function computeVisaPathways(j: PathwayJobInput): VisaPathwaysResult {
       freedom: s.freedom,
       blurb: s.blurb,
       threshold_met: thresholdMet,
+      needs_sponsor: s.needsSponsor === true,
     });
+    // Unknown pay is not evidence that a salary floor is met.
+    if (s.freedom === "high" && (!s.threshold || thresholdMet === true)) flexible = true;
   }
 
-  // High-freedom + not salary-failed ⇒ this role can lead to a flexible visa.
-  const flexible = pathways.some((p) => p.freedom === "high" && p.threshold_met !== false);
   return { pathways, flexible_visa: flexible, schemes: pathways.map((p) => p.name) };
 }

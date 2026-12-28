@@ -251,7 +251,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   if (postedAfter) cond.push(Prisma.sql`posted_date >= ${postedAfter}`);
   if (sourceTypeFilter === "direct") cond.push(Prisma.sql`source <> ALL(${AGGREGATOR_SOURCES})`);
   if (sourceTypeFilter === "aggregator") cond.push(Prisma.sql`source = ANY(${AGGREGATOR_SOURCES})`);
-  if (visaFilter === "offered") cond.push(Prisma.sql`visa_sponsorship = true`);
+  if (visaFilter === "offered") cond.push(Prisma.sql`visa_sponsorship = true AND visa_evidence IS NOT NULL`);
   if (visaFilter === "not_offered") cond.push(Prisma.sql`visa_sponsorship = false`);
   if (visaFilter === "unknown") cond.push(Prisma.sql`visa_sponsorship IS NULL`);
   if (licensedFilter === true) cond.push(Prisma.sql`employer_licensed_sponsor = true`);
@@ -260,7 +260,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   if (flexibleVisaFilter === true) cond.push(Prisma.sql`flexible_visa = true`);
   if (flexibleVisaFilter === false) cond.push(Prisma.sql`flexible_visa = false`);
   if (visaScheme) cond.push(Prisma.sql`${visaScheme} = ANY(visa_schemes)`);
-  const visaViableSql = Prisma.sql`(flexible_visa = true OR visa_sponsorship = true OR (employer_licensed_sponsor = true AND visa_sponsorship IS DISTINCT FROM false))`;
+  const visaViableSql = Prisma.sql`(flexible_visa = true OR (visa_sponsorship = true AND visa_evidence IS NOT NULL) OR visa_conditional = true OR (employer_licensed_sponsor = true AND sponsor_match_confidence = 'high' AND visa_sponsorship IS DISTINCT FROM false))`;
   if (visaViableFilter === true) cond.push(visaViableSql);
   if (visaViableFilter === false) cond.push(Prisma.sql`NOT ${visaViableSql}`);
   if (near && radiusMi != null) {
@@ -303,17 +303,18 @@ export async function GET(request: Request): Promise<NextResponse> {
   const items = jobs.map((j) => {
     const st = sourceType(j.source);
     const hasSalary = hasKnownSalary(j);
-    // Visa sponsorship: prefer the stored column (drives the ?visa_sponsor
-    // filter); fall back to a fresh parse for rows not yet classified, and
-    // pull the supporting sentence from the description as evidence.
+    // Read fresh from the advert, so the status always comes with its sentence.
     const visaDetail = detectVisaSponsorshipDetail(j.descriptionText);
-    const visaAvailable = j.visaSponsorship ?? visaDetail.value;
+    const visaAvailable = visaDetail.value;
     const visaStatus = visaSponsorLabel(visaAvailable);
     const visaPathways = computeVisaPathways(j);
     const scaleupSponsor = (j.sponsorRoutes ?? []).some((r) => /scale[\s-]?up/i.test(r));
-    const sponsorshipLikely = j.employerLicensedSponsor === true && visaStatus !== "not_offered";
+    const sponsorshipLikely =
+      j.employerLicensedSponsor === true &&
+      j.sponsorMatchConfidence === "high" &&
+      visaStatus !== "not_offered";
     // Unified, country-agnostic viability flag (mirrors the ?visa_viable filter).
-    const visaViable = sponsorshipLikely || visaPathways.flexible_visa || visaStatus === "offered";
+    const visaViable = sponsorshipLikely || visaPathways.flexible_visa || visaStatus === "offered" || visaDetail.claim === "conditional";
     const distance_mi =
       near && !(j.lat === 0 && j.lng === 0)
         ? Math.round(haversineMi(near.lat, near.lng, j.lat, j.lng) * 10) / 10
@@ -353,7 +354,8 @@ export async function GET(request: Request): Promise<NextResponse> {
       visa_sponsorship: {
         available: visaAvailable, // true (yes) | false (no) | null (unknown)
         status: visaStatus,
-        details: visaDetail.details, // e.g. "Tier 2 / Skilled Worker visa available" — or null
+        conditional: visaDetail.claim === "conditional", // offered, but not for every role
+        details: visaDetail.evidence[0] ?? null, // the advert's own sentence
       },
       // UK Register of Licensed Sponsors (checks the EMPLOYER'S actual licence,
       // not just JD text). null = not checked / non-UK. See README caveat.

@@ -125,3 +125,36 @@
     text-wrap: balance;
   }
 }
+
+/* Visa sentences highlighted inside the job description. Text and background
+   are both set, so contrast holds in light and dark mode (all above 7:1). */
+.visa-evidence mark {
+  border-radius: 0.25rem;
+  padding: 0.05em 0.2em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.visa-evidence mark[data-visa="offered"] {
+  background: #bbf7d0;
+  color: #052e16;
+}
+.visa-evidence mark[data-visa="conditional"] {
+  background: #fde68a;
+  color: #451a03;
+}
+.visa-evidence mark[data-visa="refused"] {
+  background: #fecaca;
+  color: #450a0a;
+}
+.dark .visa-evidence mark[data-visa="offered"] {
+  background: #14532d;
+  color: #dcfce7;
+}
+.dark .visa-evidence mark[data-visa="conditional"] {
+  background: #713f12;
+  color: #fef9c3;
+}
+.dark .visa-evidence mark[data-visa="refused"] {
+  background: #7f1d1d;
+  color: #fee2e2;
+}

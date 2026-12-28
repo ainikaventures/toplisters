@@ -51,7 +51,7 @@ const COLLAR_VALUES = new Set<$Enums.CollarType>([
   "grey",
   "unknown",
 ]);
-const VISA_VALUES = new Set<VisaSponsorFilter>(["offered", "not_offered", "unknown"]);
+const VISA_VALUES = new Set<VisaSponsorFilter>(["offered", "conditional", "not_offered", "unknown"]);
 
 function pickEnum<T extends string>(
   value: string | string[] | undefined,

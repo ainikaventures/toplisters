@@ -45,7 +45,7 @@ async function tg(method: string, body: unknown) {
       { command: "search", description: "Search jobs, e.g. /search nurse dubai" },
       { command: "jobs", description: "Newest jobs in a country, e.g. /jobs india" },
       { command: "remote", description: "Remote jobs only, e.g. /remote designer" },
-      { command: "sponsor", description: "Visa-sponsored jobs, e.g. /sponsor nurse uk" },
+      { command: "sponsor", description: "Jobs offering visa sponsorship, e.g. /sponsor nurse uk" },
       { command: "help", description: "How to search + tips" },
     ],
   });

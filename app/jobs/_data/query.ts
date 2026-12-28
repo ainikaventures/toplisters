@@ -6,7 +6,7 @@ import type { Job, $Enums } from "@/lib/generated/prisma/client";
 
 export const PAGE_SIZE = 24;
 
-export type VisaSponsorFilter = "offered" | "not_offered" | "unknown";
+export type VisaSponsorFilter = "offered" | "conditional" | "not_offered" | "unknown";
 
 export interface JobFilters {
   q: string | null;
@@ -20,9 +20,12 @@ export interface JobFilters {
   visaSponsor: VisaSponsorFilter | null;
 }
 
-/** Map the visa filter onto the visaSponsorship boolean (null = unknown). */
-function visaWhere(v: VisaSponsorFilter): boolean | null {
-  return v === "offered" ? true : v === "not_offered" ? false : null;
+/** "Offered" needs the advert's own sentence; a licence alone never counts. */
+function visaWhere(v: VisaSponsorFilter): Prisma.JobWhereInput {
+  if (v === "offered") return { visaSponsorship: true, visaEvidence: { not: null } };
+  if (v === "conditional") return { visaConditional: true };
+  if (v === "not_offered") return { visaSponsorship: false };
+  return { visaSponsorship: null, visaConditional: false };
 }
 
 /**
@@ -64,7 +67,7 @@ function buildPrismaWhere(filters: JobFilters): Prisma.JobWhereInput {
   if (filters.jobType) where.jobType = filters.jobType;
   if (filters.collarType) where.collarType = filters.collarType;
   Object.assign(where, salaryWhere(filters));
-  if (filters.visaSponsor) where.visaSponsorship = visaWhere(filters.visaSponsor);
+  if (filters.visaSponsor) Object.assign(where, visaWhere(filters.visaSponsor));
   return where;
 }
 
@@ -91,11 +94,13 @@ function buildSqlAndClauses(filters: JobFilters): Prisma.Sql {
   if (salary.max != null)
     clauses.push(Prisma.sql`pay_annual_usd_max <= ${salary.max}`);
   if (filters.visaSponsor === "offered")
-    clauses.push(Prisma.sql`visa_sponsorship = true`);
+    clauses.push(Prisma.sql`visa_sponsorship = true AND visa_evidence IS NOT NULL`);
+  if (filters.visaSponsor === "conditional")
+    clauses.push(Prisma.sql`visa_conditional = true`);
   if (filters.visaSponsor === "not_offered")
     clauses.push(Prisma.sql`visa_sponsorship = false`);
   if (filters.visaSponsor === "unknown")
-    clauses.push(Prisma.sql`visa_sponsorship IS NULL`);
+    clauses.push(Prisma.sql`visa_sponsorship IS NULL AND visa_conditional = false`);
   if (clauses.length === 0) return Prisma.empty;
   return Prisma.sql` AND ${Prisma.join(clauses, " AND ")}`;
 }
@@ -205,7 +210,7 @@ export async function fetchFacets(filters: JobFilters): Promise<JobsFacets> {
   if (filters.jobType) base.jobType = filters.jobType;
   if (filters.collarType) base.collarType = filters.collarType;
   Object.assign(base, salaryWhere(filters));
-  if (filters.visaSponsor) base.visaSponsorship = visaWhere(filters.visaSponsor);
+  if (filters.visaSponsor) Object.assign(base, visaWhere(filters.visaSponsor));
 
   const whereForCountries: Prisma.JobWhereInput = {
     ...base,

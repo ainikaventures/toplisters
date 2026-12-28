@@ -19,6 +19,7 @@
     "reclassify-category": "tsx scripts/reclassify-category.ts",
     "backfill-salaries": "tsx scripts/backfill-salaries.ts",
     "reclassify-visa": "tsx scripts/reclassify-visa.ts",
+    "visa-review": "tsx scripts/visa-review.ts",
     "deactivate-appcast": "tsx scripts/deactivate-appcast.ts",
     "send-digests": "tsx scripts/send-digests.ts",
     "post-to-social": "tsx scripts/post-to-social.ts",

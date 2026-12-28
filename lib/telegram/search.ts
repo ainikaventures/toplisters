@@ -22,7 +22,7 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://toplisters.xyz").
 export interface BotSearchResult {
   jobs: Job[];
   hasMore: boolean;
-  /** Human label, e.g. "nurse · Dubai, United Arab Emirates · visa sponsor". */
+  /** Human label, e.g. "nurse · Dubai, United Arab Emirates · visa sponsorship". */
   label: string;
   /** Full results on the site (all sources, all filters we can express). */
   siteUrl: string;
@@ -95,13 +95,15 @@ export async function botSearch(parsed: ParsedQuery, page: number): Promise<BotS
   if (q.countryCode) clauses.push(Prisma.sql`country_code = ${q.countryCode}`);
   if (q.city) clauses.push(Prisma.sql`(city ILIKE ${q.city} OR location_text ILIKE ${"%" + q.city + "%"})`);
   if (q.workMode) clauses.push(Prisma.sql`work_mode::text = ${q.workMode}`);
-  if (q.sponsor) clauses.push(Prisma.sql`(visa_sponsorship = true OR employer_licensed_sponsor = true)`);
+  if (q.sponsor) clauses.push(Prisma.sql`((visa_sponsorship = true AND visa_evidence IS NOT NULL) OR visa_conditional = true)`);
   if (text) clauses.push(Prisma.sql`search_vector @@ plainto_tsquery('english', ${text})`);
 
   const where = Prisma.join(clauses, " AND ");
-  const order = text
+  const rank = text
     ? Prisma.sql`ts_rank(search_vector, plainto_tsquery('english', ${text})) DESC, posted_date DESC`
     : Prisma.sql`posted_date DESC`;
+  // Definite offers before "for some roles".
+  const order = q.sponsor ? Prisma.sql`visa_conditional ASC, ${rank}` : rank;
   const safePage = Math.min(Math.max(page, 0), BOT_MAX_PAGES - 1);
 
   const ids = await prisma.$queryRaw<{ id: string }[]>`
@@ -124,7 +126,7 @@ export async function botSearch(parsed: ParsedQuery, page: number): Promise<BotS
     text || "latest jobs",
     where_,
     q.workMode,
-    q.sponsor ? "visa sponsor" : null,
+    q.sponsor ? "visa sponsorship" : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -135,7 +137,11 @@ export async function botSearch(parsed: ParsedQuery, page: number): Promise<BotS
   if (text) site.searchParams.set("q", text);
   if (q.countryCode) site.searchParams.set("country", q.countryCode);
   if (q.workMode) site.searchParams.set("workMode", q.workMode);
-  if (q.sponsor) site.searchParams.set("visaSponsor", "offered");
+  if (q.sponsor) {
+    // Offers sort first, so a page with none means the site filter would be empty.
+    const onlyConditional = jobs.length > 0 && jobs.every((j) => j.visaConditional);
+    site.searchParams.set("visaSponsor", onlyConditional ? "conditional" : "offered");
+  }
   site.searchParams.set("utm_source", "telegram");
   site.searchParams.set("utm_medium", "bot");
 
