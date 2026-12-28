@@ -101,12 +101,22 @@ export function PostJobForm({ captchaQuestion, captchaToken }: Props) {
         </Field>
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-3">
-        <Field label="Salary min (yr)">
-          <input type="number" name="salaryMin" min={0} step={1000} />
+      <div className="grid gap-5 sm:grid-cols-4">
+        <Field label="Pay min">
+          <input type="number" name="salaryMin" min={0} step="0.01" />
         </Field>
-        <Field label="Salary max (yr)">
-          <input type="number" name="salaryMax" min={0} step={1000} />
+        <Field label="Pay max">
+          <input type="number" name="salaryMax" min={0} step="0.01" />
+        </Field>
+        <Field label="Pay period">
+          <select name="salaryPeriod" defaultValue="">
+            <option value="">Choose…</option>
+            <option value="hourly">Per hour</option>
+            <option value="daily">Per day</option>
+            <option value="weekly">Per week</option>
+            <option value="monthly">Per month</option>
+            <option value="yearly">Per year</option>
+          </select>
         </Field>
         <Field label="Currency">
           <input

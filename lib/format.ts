@@ -1,5 +1,7 @@
 /** Display helpers shared across server + client components. */
 
+import { annualUsd, hasKnownSalary } from "@/lib/salary";
+
 const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
 
 /** ISO-2 → readable country name. Falls back to the code if unknown. */
@@ -30,7 +32,8 @@ export function shortLocation(args: {
   return args.city ?? countryName(args.countryCode);
 }
 
-/** "$80k–$120k / yr" or "From $90k / yr" or null when no salary info. */
+/** "$80k–$120k / yr" or "From $90k / yr" or null when there is no
+ *  salary or its period is unknown. */
 export function salaryLabel(args: {
   salaryMin: number | null;
   salaryMax: number | null;
@@ -38,17 +41,22 @@ export function salaryLabel(args: {
   salaryPeriod: string | null;
 }): string | null {
   const { salaryMin, salaryMax, salaryCurrency, salaryPeriod } = args;
-  if (!salaryMin && !salaryMax) return null;
+  if (!hasKnownSalary(args)) return null;
 
   const fmt = (n: number) => {
-    if (n >= 1000) return `${Math.round(n / 1000)}k`;
-    return String(n);
+    if (n >= 10_000) return `${Math.round(n / 1000)}k`;
+    return new Intl.NumberFormat("en", {
+      minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(n);
   };
   const symbol = currencySymbol(salaryCurrency);
   const periodSuffix = periodAbbrev(salaryPeriod);
 
   let amount: string;
-  if (salaryMin && salaryMax) {
+  if (salaryMin && salaryMin === salaryMax) {
+    amount = `${symbol}${fmt(salaryMin)}`;
+  } else if (salaryMin && salaryMax) {
     amount = `${symbol}${fmt(salaryMin)}–${symbol}${fmt(salaryMax)}`;
   } else if (salaryMin) {
     amount = `From ${symbol}${fmt(salaryMin)}`;
@@ -81,6 +89,8 @@ function periodAbbrev(period: string | null): string {
       return "/ yr";
     case "monthly":
       return "/ mo";
+    case "weekly":
+      return "/ wk";
     case "daily":
       return "/ day";
     case "hourly":
@@ -145,22 +155,10 @@ export function excerpt(
   return words.slice(0, maxWords).join(" ") + "…";
 }
 
-// Approximate FX rates to USD (review periodically; this is for rough
-// cross-country comparability, not financial accuracy).
-const FX_TO_USD: Record<string, number> = {
-  USD: 1, GBP: 1.27, EUR: 1.08, INR: 0.012, AUD: 0.66, CAD: 0.73, SGD: 0.74,
-  CHF: 1.12, PLN: 0.25, BRL: 0.18, MXN: 0.058, ZAR: 0.054, NZD: 0.6, JPY: 0.0064,
-  CNY: 0.14, AED: 0.27, SAR: 0.27, QAR: 0.27, KWD: 3.25, OMR: 2.6, BHD: 2.65,
-  EGP: 0.02, JOD: 1.41, TRY: 0.026, ILS: 0.27, SEK: 0.096,
-};
-const PERIOD_TO_YEAR: Record<string, number> = {
-  hourly: 2080, daily: 260, weekly: 52, monthly: 12, yearly: 1,
-};
-
 /**
  * Salary normalised to annual USD for cross-country comparison/sorting.
- * Annualises the period then converts the currency; null when no salary or an
- * unknown currency. Rough by design (static FX) — for comparability, not pay.
+ * Annualises the period then converts the currency; null when no salary, or an
+ * unknown period or currency. Rough by design (static FX) — for comparability, not pay.
  */
 export function normalizedSalaryUsd(args: {
   salaryMin: number | null;
@@ -169,12 +167,10 @@ export function normalizedSalaryUsd(args: {
   salaryPeriod: string | null;
 }): { min: number | null; max: number | null; currency: "USD"; period: "yearly" } | null {
   const { salaryMin, salaryMax, salaryCurrency, salaryPeriod } = args;
-  if (salaryMin == null && salaryMax == null) return null;
-  const rate = FX_TO_USD[(salaryCurrency ?? "USD").toUpperCase()];
-  if (!rate) return null;
-  const mult = PERIOD_TO_YEAR[(salaryPeriod ?? "yearly").toLowerCase()] ?? 1;
-  const conv = (n: number | null) => (n == null ? null : Math.round(n * mult * rate));
-  return { min: conv(salaryMin), max: conv(salaryMax), currency: "USD", period: "yearly" };
+  const min = annualUsd(salaryMin || null, salaryCurrency, salaryPeriod);
+  const max = annualUsd(salaryMax || null, salaryCurrency, salaryPeriod);
+  if (min == null && max == null) return null;
+  return { min, max, currency: "USD", period: "yearly" };
 }
 
 /** Char-bounded snippet (cut on a word boundary). For API payloads. */
@@ -193,14 +189,14 @@ export function charSnippet(
 const PERIOD_WORD: Record<string, string> = {
   hourly: "hr",
   daily: "day",
+  weekly: "wk",
   monthly: "mo",
   yearly: "yr",
 };
 
 /**
  * Full-number salary string for API consumers, e.g. "£60,000 - £70,000 / yr",
- * "From $90,000 / yr", or null when no salary info. Uses the row currency
- * when present; falls back to grouped numbers otherwise.
+ * "From $90,000 / yr", or null when there is no salary or its period is unknown.
  */
 export function salaryRangeText(args: {
   salaryMin: number | null;
@@ -209,7 +205,7 @@ export function salaryRangeText(args: {
   salaryPeriod: string | null;
 }): string | null {
   const { salaryMin, salaryMax, salaryCurrency, salaryPeriod } = args;
-  if (!salaryMin && !salaryMax) return null;
+  if (!hasKnownSalary(args)) return null;
 
   const fmt = (n: number) => {
     if (salaryCurrency) {
@@ -217,7 +213,8 @@ export function salaryRangeText(args: {
         return new Intl.NumberFormat("en", {
           style: "currency",
           currency: salaryCurrency,
-          maximumFractionDigits: 0,
+          minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+          maximumFractionDigits: Number.isInteger(n) ? 0 : 2,
         }).format(n);
       } catch {
         /* unknown currency code — fall through to plain number */
@@ -227,7 +224,8 @@ export function salaryRangeText(args: {
   };
 
   let amount: string;
-  if (salaryMin && salaryMax) amount = `${fmt(salaryMin)} - ${fmt(salaryMax)}`;
+  if (salaryMin && salaryMin === salaryMax) amount = fmt(salaryMin);
+  else if (salaryMin && salaryMax) amount = `${fmt(salaryMin)} - ${fmt(salaryMax)}`;
   else if (salaryMin) amount = `From ${fmt(salaryMin)}`;
   else amount = `Up to ${fmt(salaryMax!)}`;
 

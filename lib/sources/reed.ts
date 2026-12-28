@@ -18,7 +18,6 @@ interface ReedItem {
   minimumSalary?: number | null;
   maximumSalary?: number | null;
   currency?: string;
-  salaryType?: string;
   date?: string;
   expirationDate?: string;
   jobDescription?: string;
@@ -39,14 +38,6 @@ const CONTRACT_TYPE_MAP: Record<string, $Enums.JobType> = {
   temporary: "temp",
   temp: "temp",
   apprenticeship: "internship",
-};
-
-const SALARY_PERIOD_MAP: Record<string, $Enums.SalaryPeriod> = {
-  annual: "yearly",
-  yearly: "yearly",
-  monthly: "monthly",
-  daily: "daily",
-  hourly: "hourly",
 };
 
 const UK_REGEX = /\b(uk|u\.k\.|united kingdom|england|scotland|wales|northern ireland)\b/i;
@@ -150,8 +141,6 @@ class ReedSource implements JobSource {
         CONTRACT_TYPE_MAP[contractKey] ??
         (item.fullTime ? "full_time" : item.partTime ? "part_time" : "full_time");
 
-      const salaryPeriod: $Enums.SalaryPeriod | null =
-        SALARY_PERIOD_MAP[(item.salaryType ?? "").toLowerCase()] ?? null;
       const hasSalary = Boolean(item.minimumSalary || item.maximumSalary);
 
       const rawLocation = (item.locationName ?? "United Kingdom").trim();
@@ -173,7 +162,9 @@ class ReedSource implements JobSource {
         salaryMin: item.minimumSalary ?? null,
         salaryMax: item.maximumSalary ?? null,
         salaryCurrency: hasSalary ? (item.currency ?? "GBP") : null,
-        salaryPeriod: hasSalary ? (salaryPeriod ?? "yearly") : null,
+        // The search API sends amounts without a period; resolveSalary() only
+        // accepts one stated in the advert.
+        salaryPeriod: null,
         jobType,
         workMode: isRemote ? "remote" : "onsite",
         experienceLevel: "unknown",

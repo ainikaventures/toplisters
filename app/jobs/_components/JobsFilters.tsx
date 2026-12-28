@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { countryName } from "@/lib/format";
+import { filterCurrency } from "@/lib/salary";
 import { track } from "@/lib/analytics/track";
 import type { JobFilters, JobsFacets } from "../_data/query";
 
@@ -47,6 +48,7 @@ export function JobsFilters({
   // Mobile-only collapse. On lg+ the form is always rendered (CSS forces it).
   const [mobileOpen, setMobileOpen] = useState(false);
   const activeCount = countActive(filters);
+  const salaryCurrency = filterCurrency(filters.country);
 
   function commit(form: HTMLFormElement) {
     const data = new FormData(form);
@@ -206,7 +208,7 @@ export function JobsFilters({
         </SelectField>
       </FilterField>
 
-      <FilterField label="Salary (min)">
+      <FilterField label={`Min salary (${salaryCurrency} / yr)`}>
         <input
           type="number"
           name="salaryMin"
@@ -219,7 +221,7 @@ export function JobsFilters({
         />
       </FilterField>
 
-      <FilterField label="Salary (max)">
+      <FilterField label={`Max salary (${salaryCurrency} / yr)`}>
         <input
           type="number"
           name="salaryMax"

@@ -45,6 +45,7 @@ export interface LocationStats {
   totalJobs: number;
   topCategories: { name: string; count: number }[];
   topCompanies: { name: string; count: number }[];
+  /** Yearly USD equivalents across jobs with a known pay period. */
   salaryMin: number | null;
   salaryMax: number | null;
 }
@@ -111,9 +112,9 @@ export async function fetchLocationPageData(
       take: 3,
     }),
     prisma.job.aggregate({
-      where: { ...where, salaryMin: { not: null } },
-      _min: { salaryMin: true },
-      _max: { salaryMax: true },
+      where,
+      _min: { salaryAnnualUsdMin: true },
+      _max: { salaryAnnualUsdMax: true },
     }),
   ]);
 
@@ -127,8 +128,8 @@ export async function fetchLocationPageData(
       totalJobs: total,
       topCategories: categoryGroups.map((g) => ({ name: g.category, count: g._count._all })),
       topCompanies: companyGroups.map((g) => ({ name: g.companyName, count: g._count._all })),
-      salaryMin: salaryAgg._min.salaryMin ?? null,
-      salaryMax: salaryAgg._max.salaryMax ?? null,
+      salaryMin: salaryAgg._min.salaryAnnualUsdMin ?? null,
+      salaryMax: salaryAgg._max.salaryAnnualUsdMax ?? null,
     },
   };
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { annualUsd, filterCurrency } from "@/lib/salary";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
 import type { Job, $Enums } from "@/lib/generated/prisma/client";
@@ -24,6 +25,27 @@ function visaWhere(v: VisaSponsorFilter): boolean | null {
   return v === "offered" ? true : v === "not_offered" ? false : null;
 }
 
+/**
+ * Salary filters are typed as yearly pay in the selected country's currency
+ * (USD when no country is picked) and compared with each job's yearly
+ * equivalent. Jobs whose pay period is unknown have none, so they drop out.
+ */
+function salaryBoundsUsd(filters: JobFilters): { min: number | null; max: number | null } {
+  const currency = filterCurrency(filters.country);
+  return {
+    min: annualUsd(filters.salaryMin || null, currency, "yearly"),
+    max: annualUsd(filters.salaryMax || null, currency, "yearly"),
+  };
+}
+
+function salaryWhere(filters: JobFilters): Prisma.JobWhereInput {
+  const { min, max } = salaryBoundsUsd(filters);
+  return {
+    ...(min != null ? { salaryAnnualUsdMin: { gte: min } } : {}),
+    ...(max != null ? { salaryAnnualUsdMax: { lte: max } } : {}),
+  };
+}
+
 export interface JobListResult {
   jobs: Job[];
   total: number;
@@ -41,8 +63,7 @@ function buildPrismaWhere(filters: JobFilters): Prisma.JobWhereInput {
   if (filters.workMode) where.workMode = filters.workMode;
   if (filters.jobType) where.jobType = filters.jobType;
   if (filters.collarType) where.collarType = filters.collarType;
-  if (filters.salaryMin) where.salaryMin = { gte: filters.salaryMin };
-  if (filters.salaryMax) where.salaryMax = { lte: filters.salaryMax };
+  Object.assign(where, salaryWhere(filters));
   if (filters.visaSponsor) where.visaSponsorship = visaWhere(filters.visaSponsor);
   return where;
 }
@@ -64,10 +85,11 @@ function buildSqlAndClauses(filters: JobFilters): Prisma.Sql {
     clauses.push(Prisma.sql`job_type::text = ${filters.jobType}`);
   if (filters.collarType)
     clauses.push(Prisma.sql`collar_type::text = ${filters.collarType}`);
-  if (filters.salaryMin)
-    clauses.push(Prisma.sql`salary_min >= ${filters.salaryMin}`);
-  if (filters.salaryMax)
-    clauses.push(Prisma.sql`salary_max <= ${filters.salaryMax}`);
+  const salary = salaryBoundsUsd(filters);
+  if (salary.min != null)
+    clauses.push(Prisma.sql`pay_annual_usd_min >= ${salary.min}`);
+  if (salary.max != null)
+    clauses.push(Prisma.sql`pay_annual_usd_max <= ${salary.max}`);
   if (filters.visaSponsor === "offered")
     clauses.push(Prisma.sql`visa_sponsorship = true`);
   if (filters.visaSponsor === "not_offered")
@@ -182,8 +204,7 @@ export async function fetchFacets(filters: JobFilters): Promise<JobsFacets> {
   if (filters.workMode) base.workMode = filters.workMode;
   if (filters.jobType) base.jobType = filters.jobType;
   if (filters.collarType) base.collarType = filters.collarType;
-  if (filters.salaryMin) base.salaryMin = { gte: filters.salaryMin };
-  if (filters.salaryMax) base.salaryMax = { lte: filters.salaryMax };
+  Object.assign(base, salaryWhere(filters));
   if (filters.visaSponsor) base.visaSponsorship = visaWhere(filters.visaSponsor);
 
   const whereForCountries: Prisma.JobWhereInput = {

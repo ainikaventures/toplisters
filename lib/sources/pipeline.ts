@@ -3,6 +3,7 @@ import { geocode } from "@/lib/geocoding/lookup";
 import { resolveCompanyLogo } from "@/lib/logos";
 import { classifyCollar } from "@/lib/classify/collar";
 import { classifyCategory } from "@/lib/classify/category";
+import { resolveSalary } from "@/lib/salary";
 import { detectVisaSponsorship } from "@/lib/classify/visa";
 import { computeDedupeHash } from "./utils";
 import { sourceType } from "@/lib/api/sources";
@@ -103,6 +104,10 @@ async function processJob(
   // stored in the visaSponsorship boolean. Prefer a non-null adapter hint.
   const visaSponsorship = job.visaSponsorship ?? detectVisaSponsorship(job.descriptionText);
 
+  // Salary: only shown when the source or the advert states the pay period.
+  const salaryFor = (descriptionText: string) =>
+    resolveSalary({ ...job, descriptionText, countryCode: geo.countryCode });
+
   const dedupeHash = computeDedupeHash(
     job.title,
     job.companyName,
@@ -147,6 +152,15 @@ async function processJob(
       if (owner && owner.id !== byHash.id) adopt = false;
     }
 
+    const descriptionText =
+      protectDirect || keepExistingDescription ? byHash.descriptionText : job.descriptionText;
+    // The employer's own pay wins over an aggregator's copy, and no other
+    // source may blank out pay we already know.
+    const salary = salaryFor(descriptionText);
+    const keepExistingSalary =
+      byHash.salaryPeriod != null &&
+      (protectDirect || (byHash.source !== sourceName && salary.salaryPeriod == null));
+
     await prisma.job.update({
       where: { id: byHash.id },
       data: {
@@ -159,12 +173,8 @@ async function processJob(
         ...(adopt ? { source: sourceName, sourceId: job.sourceId } : {}),
         descriptionHtml:
           protectDirect || keepExistingDescription ? byHash.descriptionHtml : job.descriptionHtml,
-        descriptionText:
-          protectDirect || keepExistingDescription ? byHash.descriptionText : job.descriptionText,
-        salaryMin: job.salaryMin,
-        salaryMax: job.salaryMax,
-        salaryCurrency: job.salaryCurrency,
-        salaryPeriod: job.salaryPeriod,
+        descriptionText,
+        ...(keepExistingSalary ? {} : salary),
         skills: job.skills,
         benefits: job.benefits,
         collarType,
@@ -183,10 +193,12 @@ async function processJob(
     return;
   }
 
+  const salary = salaryFor(job.descriptionText);
   await prisma.job.upsert({
     where: { source_sourceId: { source: sourceName, sourceId: job.sourceId } },
     create: {
       ...job,
+      ...salary,
       collarType,
       category,
       visaSponsorship,
@@ -209,10 +221,7 @@ async function processJob(
       applyUrl: job.applyUrl,
       descriptionHtml: job.descriptionHtml,
       descriptionText: job.descriptionText,
-      salaryMin: job.salaryMin,
-      salaryMax: job.salaryMax,
-      salaryCurrency: job.salaryCurrency,
-      salaryPeriod: job.salaryPeriod,
+      ...salary,
       skills: job.skills,
       benefits: job.benefits,
       collarType,

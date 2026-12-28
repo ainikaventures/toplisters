@@ -181,6 +181,18 @@ adds `flexible_visa` + `visa_schemes` (auto-applied). The daily sponsor job
 Skilled Worker pathways read the licence data). The API computes the rich
 `visa_pathways` array fresh on read; these columns only back the filters.
 
+**Verified salary periods.** Migration `20261228120000_salary_periods` adds the
+`pay_*` columns (auto-applied; additive, so the old version keeps working and a
+rollback is safe). The app reads only these, so stored jobs show no salary until
+they are re-imported or backfilled. Straight after the deploy:
+1. `npm run backfill-salaries`: dry run with counts and 20 examples.
+2. `npm run backfill-salaries -- --apply`: writes, and saves the changed ids to
+   `salary-backfill-*.ids`. Copy that file off the container; `--revert <file>`
+   needs it.
+3. `npm run visa-pathways:refresh`: visa salary checks use the new values.
+
+The original `salary_*` columns are kept unchanged as the pre-fix record.
+
 ### Recruiter inbox setup (send + receive email)
 
 Two-way email with recruiters, managed at `/admin/inbox` (behind admin basic-auth).

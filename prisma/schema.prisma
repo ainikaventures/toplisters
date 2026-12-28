@@ -46,6 +46,7 @@ enum CollarType {
 enum SalaryPeriod {
   hourly
   daily
+  weekly
   monthly
   yearly
 }
@@ -78,10 +79,21 @@ model Job {
   postedDate       DateTime         @map("posted_date")
   closingDate      DateTime?        @map("closing_date")
   lastSeenAt       DateTime         @map("last_seen_at")
-  salaryMin        Int?             @map("salary_min")
-  salaryMax        Int?             @map("salary_max")
-  salaryCurrency   String?          @map("salary_currency") @db.Char(3)
-  salaryPeriod     SalaryPeriod?    @map("salary_period")
+  // Written only via resolveSalary() in lib/salary.ts. salaryPeriod null with
+  // amounts present = period unknown: show no salary.
+  salaryMin        Float?           @map("pay_min")
+  salaryMax        Float?           @map("pay_max")
+  salaryCurrency   String?          @map("pay_currency") @db.Char(3)
+  salaryPeriod     SalaryPeriod?    @map("pay_period")
+  salaryPeriodSource String?        @map("pay_period_source") // source | text
+  // Yearly USD equivalent, for filters only.
+  salaryAnnualUsdMin Int?           @map("pay_annual_usd_min")
+  salaryAnnualUsdMax Int?           @map("pay_annual_usd_max")
+  // Pre-fix values, whose periods were often wrong. Read only by the backfill.
+  legacySalaryMin      Int?          @map("salary_min")
+  legacySalaryMax      Int?          @map("salary_max")
+  legacySalaryCurrency String?       @map("salary_currency") @db.Char(3)
+  legacySalaryPeriod   SalaryPeriod? @map("salary_period")
   jobType          JobType          @map("job_type")
   workMode         WorkMode         @default(unknown) @map("work_mode")
   experienceLevel  ExperienceLevel  @default(unknown) @map("experience_level")

@@ -167,7 +167,7 @@ export default async function LocationPage({
           {data.stats.salaryMin || data.stats.salaryMax ? (
             <p className="text-sm">
               {formatSalary(data.stats.salaryMin)} – {formatSalary(data.stats.salaryMax)}
-              <span className="ml-1 text-foreground/50">/yr</span>
+              <span className="ml-1 text-foreground/50">/ yr, approx. USD</span>
             </p>
           ) : (
             <p className="text-sm text-foreground/50">Not disclosed</p>

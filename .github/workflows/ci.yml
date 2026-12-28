@@ -35,5 +35,7 @@ jobs:
         run: npx tsc --noEmit
       - name: Lint
         run: npm run lint
+      - name: Tests
+        run: npm test
       - name: Worker boot check (catches server-only / Next-only leaks the site build can't)
         run: npm run check:worker

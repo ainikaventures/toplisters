@@ -2,6 +2,7 @@ import type { JobSource, NormalizedJob } from "./types";
 import type { $Enums } from "@/lib/generated/prisma/client";
 import { cleanHtml, htmlToPlainText } from "./utils";
 import { registrySlugs } from "./ats-registry";
+import { leverSalary } from "./ats-salary";
 
 const USER_AGENT = "Toplisters/1.0 (+https://toplisters.xyz)";
 const REQUEST_GAP_MS = 250;
@@ -40,6 +41,7 @@ interface LeverItem {
   additional?: string;
   additionalPlain?: string;
   workplaceType?: string;
+  salaryRange?: { min?: number; max?: number; currency?: string; interval?: string };
 }
 
 interface FetchedItem {
@@ -203,10 +205,7 @@ class LeverSource implements JobSource {
         descriptionText: htmlToPlainText(html),
         postedDate: job.createdAt ? new Date(job.createdAt) : new Date(),
         closingDate: null,
-        salaryMin: null,
-        salaryMax: null,
-        salaryCurrency: null,
-        salaryPeriod: null,
+        ...leverSalary(job.salaryRange),
         jobType: pickJobType(cats.commitment),
         workMode: pickWorkMode(job.workplaceType),
         experienceLevel: "unknown",
