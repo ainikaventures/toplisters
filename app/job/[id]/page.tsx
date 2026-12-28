@@ -1,5 +1,6 @@
 import { redirect, notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { hasPage } from "@/lib/jobs/archive-rules";
 import { slugify } from "@/lib/slug";
 
 /**
@@ -15,8 +16,8 @@ export default async function JobIdRedirect({
   const { id } = await params;
   const job = await prisma.job.findUnique({
     where: { id },
-    select: { id: true, title: true },
+    select: { title: true, isActive: true, moderationStatus: true, source: true },
   });
-  if (!job) notFound();
+  if (!job || !hasPage(job)) notFound();
   redirect(`/job/${id}/${slugify(job.title)}`);
 }

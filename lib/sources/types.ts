@@ -9,6 +9,8 @@ import type { $Enums } from "@/lib/generated/prisma/client";
 export interface NormalizedJob {
   source: string;
   sourceId: string;
+  /** Company board, on feeds that list every open job. See `boards()` below. */
+  board?: string;
   title: string;
   companyName: string;
   companyDomain: string | null;
@@ -64,4 +66,11 @@ export interface JobSource {
   isEnabled(): boolean;
   fetch(): Promise<unknown>;
   normalize(raw: unknown): NormalizedJob[];
+  /**
+   * Only for feeds that return a company's whole board: the job ids on each
+   * board that answered. A job missing from its board here counts towards being
+   * closed, so leave out boards that failed, and never add this to a feed that
+   * is capped or paged.
+   */
+  boards?(raw: unknown): Map<string, string[]>;
 }

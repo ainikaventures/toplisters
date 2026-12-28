@@ -80,6 +80,16 @@ model Job {
   postedDate       DateTime         @map("posted_date")
   closingDate      DateTime?        @map("closing_date")
   lastSeenAt       DateTime         @map("last_seen_at")
+  // When it first went live here. Never reset. Null = older row, use createdAt
+  // (firstSeen() in lib/jobs/archive-rules.ts).
+  firstSeenAt      DateTime?        @default(now()) @map("first_seen_at")
+  // Set with isActive=false: age | closed | closing_date | not_seen | earlier.
+  archivedAt       DateTime?        @map("archived_at")
+  archiveReason    String?          @map("archive_reason")
+  // Company board on feeds that list every open job (Greenhouse, Ashby, Lever),
+  // and how many successful fetches of it in a row lacked this job.
+  board            String?          @map("source_board")
+  missedFetches    Int              @default(0) @map("missed_fetches")
   // Written only via resolveSalary() in lib/salary.ts. salaryPeriod null with
   // amounts present = period unknown: show no salary.
   salaryMin        Float?           @map("pay_min")
@@ -151,6 +161,8 @@ model Job {
   @@index([flexibleVisa, isActive])
   @@index([isFeatured(sort: Desc), postedDate(sort: Desc)])
   @@index([lastSeenAt])
+  @@index([source, board])
+  @@index([archivedAt])
   @@index([repeatKey])
   @@index([groupId])
   @@map("jobs")
@@ -481,4 +493,14 @@ model TelegramBotEvent {
   @@index([createdAt])
   @@index([userId, createdAt])
   @@map("telegram_bot_events")
+}
+
+/// How long each source has been answering with jobs without a long gap, so an
+/// outage is never mistaken for jobs closing (lib/jobs/archive.ts).
+model FeedHealth {
+  source   String   @id
+  okSince  DateTime @map("ok_since")
+  lastOkAt DateTime @map("last_ok_at")
+
+  @@map("feed_health")
 }

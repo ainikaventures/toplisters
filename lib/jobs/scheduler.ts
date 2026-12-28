@@ -64,13 +64,14 @@ export async function registerSchedules(): Promise<void> {
     summary.push({ id: schedulerId, everyMin });
   }
 
-  // Daily stale-marking at 03:15 UTC (off-peak for most regions we serve).
+  // Archive old and closed jobs every 6 hours (lib/jobs/archive.ts). The id
+  // keeps its old name so the existing schedule is replaced, not duplicated.
   await maintenanceQueue.upsertJobScheduler(
     "maintenance:mark-stale",
-    { pattern: "15 3 * * *" },
+    { pattern: "15 3,9,15,21 * * *" },
     { name: "mark-stale" },
   );
-  summary.push({ id: "maintenance:mark-stale", everyMin: 24 * 60 });
+  summary.push({ id: "maintenance:mark-stale", everyMin: 6 * 60 });
 
   // Daily digest emails at 09:00 UTC. Aimed roughly at the start of the
   // London / European working day; the runDigest internal throttle (20 h

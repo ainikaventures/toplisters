@@ -12,9 +12,14 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
  * Notifies the submitter by email.
  */
 export async function approveSubmission(jobId: string) {
+  // The 60 days start when the job goes live, not when it was sent in.
+  await prisma.job.updateMany({
+    where: { id: jobId, moderationStatus: { not: "approved" } },
+    data: { firstSeenAt: new Date() },
+  });
   const job = await prisma.job.update({
     where: { id: jobId },
-    data: { moderationStatus: "approved", isActive: true },
+    data: { moderationStatus: "approved", isActive: true, archivedAt: null, archiveReason: null },
     include: { submission: true },
   });
 

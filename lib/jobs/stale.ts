@@ -1,6 +1,7 @@
 import { Queue, Worker, type Job } from "bullmq";
 import { prisma } from "@/lib/db";
 import { redis, QUEUE_NAMES } from "./queue";
+import { runArchive, type ArchiveStats } from "./archive";
 import { runDigest, type DigestStats } from "./digest";
 import {
   runCardPosting,
@@ -15,10 +16,8 @@ import {
 } from "@/lib/jobs/recompute-visa-pathways";
 import { rebuildCompanies, type CompanyRebuildStats } from "@/lib/companies/rebuild";
 
-const STALE_DAYS = 30;
-
 export interface MaintenanceJobResult {
-  deactivated?: number;
+  archive?: ArchiveStats;
   digest?: DigestStats;
   social?: SocialRunStats[];
   cards?: CardRunStats[];
@@ -42,9 +41,6 @@ export const maintenanceQueue = new Queue<unknown, MaintenanceJobResult>(
 );
 
 /**
- * Per spec line 122: jobs not seen in 30 days → set is_active=false.
- * No hard delete (preserves analytics history).
- *
  * Designed as a routine job processor that dispatches by `job.name` so we
  * can add more maintenance tasks (banner regeneration, geocode-cache GC,
  * analytics rollups) without spinning up another queue.
@@ -55,16 +51,12 @@ export function createMaintenanceWorker(): Worker<unknown, MaintenanceJobResult>
     async (job: Job<unknown>): Promise<MaintenanceJobResult> => {
       switch (job.name) {
         case "mark-stale": {
-          const cutoff = new Date(Date.now() - STALE_DAYS * 24 * 60 * 60 * 1000);
-          const result = await prisma.job.updateMany({
-            where: { isActive: true, lastSeenAt: { lt: cutoff } },
-            data: { isActive: false },
-          });
+          const archive = await runArchive();
           // Telegram bot usage log: 90-day retention (see /privacy).
           await prisma.telegramBotEvent
             .deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) } } })
             .catch(() => null);
-          return { deactivated: result.count };
+          return { archive };
         }
         case "rebuild-companies": {
           // Company directory aggregated from active jobs.

@@ -1,6 +1,6 @@
 import type { JobSource, NormalizedJob } from "./types";
 import type { $Enums } from "@/lib/generated/prisma/client";
-import { cleanHtml, htmlToPlainText } from "./utils";
+import { boardIds, cleanHtml, htmlToPlainText } from "./utils";
 import { registrySlugs } from "./ats-registry";
 import { leverSalary } from "./ats-salary";
 
@@ -167,6 +167,10 @@ class LeverSource implements JobSource {
     return { items } satisfies FetchPayload;
   }
 
+  boards(raw: unknown): Map<string, string[]> {
+    return boardIds((raw as FetchPayload | null)?.items);
+  }
+
   normalize(raw: unknown): NormalizedJob[] {
     const root = raw as FetchPayload | null;
     const items = root?.items;
@@ -194,6 +198,7 @@ class LeverSource implements JobSource {
       out.push({
         source: this.name,
         sourceId: job.id,
+        board: slug,
         title: job.text.trim(),
         companyName,
         companyDomain: null,

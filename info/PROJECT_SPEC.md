@@ -119,7 +119,7 @@ updated_at (datetime)
 
 **Dedupe hash**: SHA1 of `lower(title) + "|" + lower(company_name) + "|" + country_code + "|" + (city || "")`. Skip insert if hash exists.
 
-**Inactive marking**: jobs not seen in 30 days → set `is_active = false`. Don't hard-delete (preserves analytics history).
+**Archiving**: jobs over 60 days on Toplisters, or closed at source, → set `is_active = false` with `archived_at` and `archive_reason` (`lib/jobs/archive-rules.ts`). Don't hard-delete (preserves analytics history).
 
 ---
 
