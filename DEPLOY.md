@@ -1,8 +1,8 @@
 # Deploying Toplisters on Coolify
 
 Toplisters runs on a dedicated server managed by **Coolify** (Traefik v3
-reverse proxy, automatic TLS). Deploys happen on **git-push to `main`** —
-Coolify builds the images and rolls the containers; the web container updates
+reverse proxy, automatic TLS). GitHub builds the images when `main` changes, then
+moves the `production` branch, which makes Coolify deploy them (§6); the web container updates
 the database before it starts serving. There is no `ssh + deploy.sh` step anymore (see
 [Legacy VPS path](#legacy-vps-path-removed)).
 
@@ -93,7 +93,7 @@ Set these in Coolify (the app's Environment Variables).
 | `REDIS_URL` | External Coolify Redis. Append `/1` to pin DB index 1 (spec §1). |
 | `PORT` | Web bind port. Defaults to `8080` if unset. |
 | `NODE_ENV` | `production`. |
-| `NEXT_PUBLIC_SITE_URL` | Canonical site origin, e.g. `https://toplisters.xyz`. **Also a build arg** (§6). |
+| `NEXT_PUBLIC_SITE_URL` | Canonical site origin, e.g. `https://toplisters.xyz`. **Also set in `images.yml`** (§6). |
 | `ADMIN_USER`, `ADMIN_PASSWORD` | HTTP basic auth for `/admin/*` ([`middleware.ts`](middleware.ts)). |
 
 ### Optional — database
@@ -131,9 +131,9 @@ Set these in Coolify (the app's Environment Variables).
 | Var | Purpose |
 |---|---|
 | `SENTRY_DSN` | Error monitoring (optional). |
-| `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | PostHog. **Build args** (§6). |
-| `NEXT_PUBLIC_GA_ID` | GA4 measurement id. **Build arg** (§6). |
-| `NEXT_PUBLIC_CLARITY_ID` | Microsoft Clarity. **Build arg** (§6). |
+| `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | PostHog. **Set in `images.yml`** (§6). |
+| `NEXT_PUBLIC_GA_ID` | GA4 measurement id. **Set in `images.yml`** (§6). |
+| `NEXT_PUBLIC_CLARITY_ID` | Microsoft Clarity. **Set in `images.yml`** (§6). |
 
 ### Salts
 
@@ -251,7 +251,7 @@ LLM key. All vars optional — the AI roadmap degrades gracefully when unset.
 | `NVIDIA_KEY` / `GROQ_API_KEY` / `GEMINI_API_KEY` | Provider key (server-only). NVIDIA NIM is the free default. |
 | `SPORTS_AI_MODEL`, `SPORTS_AI_BASE_URL` | Optional model / endpoint overrides. |
 | `FOOTBALL_DATA_API_KEY` | World Cup live group standings (football-data.org free token). Blank ⇒ Elo projection. F1 needs no key (Jolpica). |
-| `NEXT_PUBLIC_SPORTS_URL` | Sports origin for cross-vertical header links. **Build arg** (§6). |
+| `NEXT_PUBLIC_SPORTS_URL` | Sports origin for cross-vertical header links. **Set in `images.yml`** (§6). |
 
 **Operator step (DNS + Coolify):** add the domain `sports.toplisters.xyz` to
 the existing Coolify `web` app (so Traefik routes it to the same container,
@@ -302,24 +302,32 @@ if a migration is missing. Also open a real page, such as `/jobs`.
 
 ---
 
-## 6. Build-time args (NEXT_PUBLIC_*)
+## 6. Images and deploying
 
-`NEXT_PUBLIC_*` values are **inlined into the client bundle at `next build`**,
-so they must be present as Docker **build args** — runtime env is too late for
-anything baked into client JS. Coolify forwards build-time env to the build;
-`docker-compose.yml` maps these into the web build:
+[`images.yml`](.github/workflows/images.yml) builds both images on GitHub and
+publishes them to `ghcr.io/ainikaventures/toplisters-web` and `-worker`. The
+server never builds: that froze its disks on 28 December 2026.
 
-```
-NEXT_PUBLIC_SITE_URL
-NEXT_PUBLIC_SPORTS_URL
-NEXT_PUBLIC_POSTHOG_KEY
-NEXT_PUBLIC_POSTHOG_HOST
-NEXT_PUBLIC_GA_ID
-NEXT_PUBLIC_CLARITY_ID
-```
+**To deploy:** merge to `main`. When both images are published, the workflow
+moves the `production` branch to that commit and Coolify's Auto Deploy does the
+rest. Check `/api/health` and `/jobs` afterwards. Never commit to `production`.
 
-Set them as build-time variables in Coolify (they can also be regular env for
-the running container — they're just additionally needed at build).
+**To go back:** set `IMAGE_TAG` in Coolify to the full commit id of an earlier
+version and deploy. Remove it to follow `latest` again. Database updates are not
+undone. Versions from before this workflow existed have no published image.
+
+**Set up once:**
+1. In Coolify, change the app's branch from `main` to `production` and leave
+   **Auto Deploy** on. If it still watched `main`, it would deploy before the new
+   images exist.
+2. The first run on `main` stops before deploying, because new packages are
+   private. Make both public on GitHub (Packages → the package → Package settings
+   → Change visibility), then re-run the failed job. They hold only this public
+   repo's code.
+
+`NEXT_PUBLIC_*` values are fixed in the pages when the image is built, so they
+are set in `images.yml`; changing them in Coolify does not change the pages.
+Never put a secret there.
 
 ---
 
@@ -396,7 +404,7 @@ gunzip -c toplisters.sql.gz | psql "$NEW_DATABASE_URL"
 The previous deploy path — `deploy.sh` (git pull → build → migrate → roll
 containers) driven by `.github/workflows/deploy.yml` over SSH, with **Caddy**
 terminating TLS and **Postgres/Redis** as compose services in
-`docker/docker-compose.prod.yml` — is **no longer used**. Coolify git-push
+`docker/docker-compose.prod.yml` — is **no longer used**. §6
 replaces all of it.
 
 Removed in this migration: `docker/Caddyfile`, `docker/docker-compose.prod.yml`,
