@@ -1,4 +1,4 @@
-# CI gate on push to main + every PR. Coolify builds/deploys separately on push;
+# CI gate on push to main + every PR. images.yml builds the images;
 # this catches what `next build` cannot — most importantly a worker that can't
 # boot (a server-only / Next-only import leaking into the plain-Node worker
 # graph, which silently halts all scheduled jobs).
