@@ -87,7 +87,7 @@ export function careersLinks(page: Page): string[] {
     const host = url.hostname;
     const sub = /^(careers?|jobs?|vacancies|apply|recruitment)\./.test(host);
     const score = (CAREERS_TEXT.test(label) ? 2 : 0) + (CAREERS_PATH.test(url.pathname) ? 2 : 0) + (sub ? 2 : 0) + (detectPlatform(url.href) ? 3 : 0);
-    if (score < 2 || /linkedin|indeed|facebook|glassdoor|twitter|\/\/x\.com/.test(url.href)) continue;
+    if (score < 2 || /\/(account|login|sign-?in|register|rewards)\b/i.test(url.pathname) || /linkedin|indeed|facebook|glassdoor|twitter|\/\/x\.com/.test(url.href)) continue;
     scored.set(url.href, Math.max(scored.get(url.href) ?? 0, score));
   }
   return [...scored].sort((a, b) => b[1] - a[1]).map(([href]) => href);
@@ -185,14 +185,36 @@ async function get(url: string, ms = 8000): Promise<Response | null> {
   }
 }
 
+const robotsSeen = new Map<string, { at: number; text: Promise<string | null> }>();
+
+/** A site's robots.txt ("" when it has none), remembered for an hour. */
+function robotsFor(origin: string): Promise<string | null> {
+  const seen = robotsSeen.get(origin);
+  if (seen && Date.now() - seen.at < 36e5) return seen.text;
+  if (robotsSeen.size > 5000) robotsSeen.clear();
+  const text = get(`${origin}/robots.txt`).then((res) =>
+    !res ? null : res.ok && !(res.headers.get("content-type") ?? "").includes("html") ? res.text().catch(() => "") : "",
+  );
+  robotsSeen.set(origin, { at: Date.now(), text });
+  return text;
+}
+
+/** A public data feed, if the site lets us read it. */
+export async function readBody(url: string): Promise<string | null> {
+  const target = new URL(url);
+  const robots = await robotsFor(target.origin);
+  if (robots === null || !robotsAllows(robots, target.pathname)) return null;
+  const res = await get(url, 30_000);
+  return res?.ok ? res.text().catch(() => null) : null;
+}
+
 /** One page. "blocked" means the site is there but won't let us read it; null
  *  that there is no page. */
 export async function readPage(url: string): Promise<Page | "blocked" | null> {
   const target = new URL(url);
-  const robots = await get(`${target.origin}/robots.txt`);
-  if (!robots) return null; // no such site, or it is down
-  const type = robots.headers.get("content-type") ?? "";
-  if (robots.ok && !type.includes("html") && !robotsAllows(await robots.text().catch(() => ""), target.pathname)) return "blocked";
+  const robots = await robotsFor(target.origin);
+  if (robots === null) return null; // no such site, or it is down
+  if (!robotsAllows(robots, target.pathname)) return "blocked";
   const res = await get(url, 12_000);
   if (res && [401, 403, 429, 503].includes(res.status)) return bare(new URL(res.url || url).hostname) === bare(target.hostname) ? "blocked" : null;
   if (!res?.ok || !(res.headers.get("content-type") ?? "").includes("html")) return null;
@@ -227,6 +249,9 @@ export async function findWebsite(name: string, hint?: string | null): Promise<W
       break;
     }
     if (visibleText(page.html).length < 200 && has(titleOf(page), companyKey(name))) return null; // needs a browser to read
+    // A real company of this name with no sign of the UK. Any .uk address left to
+    // try is then more likely to be someone else's.
+    if (domain.endsWith(".com") && has(titleOf(page), companyKey(name)) && !PARKED.test(visibleText(page.html).slice(0, 5000))) return null;
   }
   if (!home) return null;
 

@@ -7,6 +7,7 @@ import { slugify } from "@/lib/slug";
 import { locationLabel, salaryLabel, relativeTime } from "@/lib/format";
 import { LocationBadge } from "@/app/_components/LocationBadge";
 import { hasPublicPage } from "@/lib/jobs/visible";
+import { companyKey } from "@/lib/companies/names";
 import { getSource, jobAttribution } from "@/lib/sources";
 import { HeroBanner } from "./_components/HeroBanner";
 import { ClosedNotice } from "./_components/ClosedNotice";
@@ -36,7 +37,7 @@ interface PageParams {
 async function getJob(id: string) {
   try {
     const job = await prisma.job.findUnique({ where: { id } });
-    return job && hasPublicPage(job) ? job : null;
+    return job;
   } catch (error) {
     // Next's own log line doesn't say which page failed.
     console.error(`[job page] ${id} failed to load:`, error);
@@ -123,7 +124,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const job = await getJob(id);
-  if (!job) return { title: "Job not found" };
+  if (!job || !hasPublicPage(job)) return { title: "Job not found" };
 
   const description = jobMetaDescription(job);
   const canonical = `${SITE_URL}/job/${job.id}/${slugify(job.title)}`;
@@ -154,6 +155,15 @@ export default async function JobDetailPage({
   const { id, slug } = await params;
   const job = await getJob(id);
   if (!job) notFound();
+  if (!hasPublicPage(job)) {
+    // A copy of a job the employer now lists here themselves. Temporary, because
+    // copies come back if the employer's own jobs stop arriving.
+    const employer = job.isReplaced
+      ? await prisma.company.findFirst({ where: { normalizedName: companyKey(job.companyName) }, select: { slug: true } })
+      : null;
+    if (employer) redirect(`/company/${employer.slug}`);
+    notFound();
+  }
 
   // Canonical-redirect mismatched slugs so search engines settle on one URL.
   const canonicalSlug = slugify(job.title);
@@ -260,6 +270,7 @@ export default async function JobDetailPage({
               {attribution.before}
               <a
                 href={attribution.href}
+                  target="_blank"
                 rel={attribution.rel}
                 className="underline-offset-2 hover:underline"
               >

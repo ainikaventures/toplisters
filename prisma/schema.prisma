@@ -125,6 +125,9 @@ model Job {
   viewCount        Int              @default(0) @map("view_count")
   clickCount       Int              @default(0) @map("click_count")
   isActive         Boolean          @default(true) @map("is_active")
+  // An aggregator's copy, hidden because the employer's own jobs are listed.
+  // Always with isActive false; the job itself may still be open.
+  isReplaced       Boolean          @default(false) @map("is_replaced")
   dedupeHash       String           @unique @map("dedupe_hash")
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
@@ -291,6 +294,11 @@ model Company {
   sicCodes          String[]  @default([]) @map("sic_codes")
   industry          String? // slug from lib/companies/industries.ts
   registryCheckedAt DateTime? @map("registry_checked_at")
+  // The company's own jobs (lib/companies/jobs.ts). jobsFeed is "workable:acme",
+  // or "page" when each job page carries the details.
+  jobsFeed          String?   @map("jobs_feed")
+  jobsCheckedAt     DateTime? @map("jobs_checked_at")
+  ownJobsIn         String[]  @default([]) @map("own_jobs_in") // countries, lib/jobs/replaced.ts
   locations        CompanyLocation[]
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")

@@ -20,6 +20,7 @@ const ATS_LABEL: Record<string, string> = {
   smartrecruiters: "SmartRecruiters",
   workday: "Workday",
   workable: "Workable",
+  company_site: "its own website",
   recruitmentrevolution: "Recruitment Revolution",
 };
 

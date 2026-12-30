@@ -6,8 +6,9 @@ const NO_CLOSED_JOBS = ["adzuna"];
 /** Jobs that have a public page: live ones, and closed ones we may keep.
  *  Leaves out posts still waiting for review, or refused. */
 export const PUBLIC_JOB: Prisma.JobWhereInput = {
+  isReplaced: false,
   OR: [{ isActive: true }, { moderationStatus: "approved", source: { notIn: NO_CLOSED_JOBS } }],
 };
 
-export const hasPublicPage = (job: { isActive: boolean; moderationStatus: string; source: string }) =>
-  job.isActive || (job.moderationStatus === "approved" && !NO_CLOSED_JOBS.includes(job.source));
+export const hasPublicPage = (job: { isActive: boolean; isReplaced: boolean; moderationStatus: string; source: string }) =>
+  job.isActive || (!job.isReplaced && job.moderationStatus === "approved" && !NO_CLOSED_JOBS.includes(job.source));

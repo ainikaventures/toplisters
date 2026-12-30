@@ -59,6 +59,7 @@ overridable with `INTERVAL_MIN_<SOURCE>` env vars.
 | Mark stale jobs inactive | daily 03:15 | `maintenance:mark-stale` | `npm run enqueue -- mark-stale` |
 | Find UK employers in every county (Reed) and check the sponsor register | Sundays 01:00 | `maintenance:find-uk-companies` | `npm run uk-companies -- find`, then `-- sponsors` |
 | Find company websites and careers pages, 400 at a time | every 3 hours from 01:50 | `maintenance:find-company-websites` | `npm run uk-companies -- websites` |
+| Import jobs from employers' own sites, 250 companies at a time | every 2 hours at :20 | `maintenance:import-company-jobs` | `npm run company-jobs -- import` |
 | Check UK employers against the Companies House file (490 MB download, streamed) | Mondays 02:00 | `maintenance:check-companies-house` | `npm run uk-companies -- registry` |
 | Email digests | daily 09:00 | `maintenance:send-digests` | `npm run send-digests` |
 | Social auto-posting | 08:30, 12:30, 17:30 | `maintenance:post-to-social` | `npm run post-to-social` (`-- --dry` to preview) |
@@ -176,6 +177,18 @@ aggregator wrapper.
 `companies` table (auto-applied). The worker rebuilds it daily at 04:30 UTC from
 active jobs; to populate immediately after an aggregation cycle, run
 `npm run rebuild-companies`. Pages: `/companies` + `/company/<slug>`.
+
+**Jobs straight from employers.** Migration `20261230220000_company_jobs` adds
+three columns to `companies` and `jobs.is_replaced` (auto-applied; additive). The
+worker reads each UK employer's own feed (Workable, Teamtailor, Recruitee) or the
+job details on its careers page. Greenhouse, Lever, Ashby, SmartRecruiters and
+Workday keep their own importers.
+
+Aggregator copies are hidden only after you switch that on:
+1. `npm run company-jobs -- hide --dry`: how many would be hidden.
+2. `npm run company-jobs -- hide`: hides them. The worker then keeps this up to
+   date daily, and a copy returns if the employer's own jobs stop arriving.
+3. `npm run company-jobs -- show`: undo. Shows them again and switches it off.
 
 **Visa-pathway tags (Task 9).** Migration `20260623110000_add_visa_pathways`
 adds `flexible_visa` + `visa_schemes` (auto-applied). The daily sponsor job

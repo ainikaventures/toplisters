@@ -116,7 +116,7 @@ test("industry from the official codes", () => {
 });
 
 test("closed jobs keep a page, except Adzuna's and unapproved posts", () => {
-  const job = { isActive: false, moderationStatus: "approved", source: "reed" };
+  const job = { isActive: false, isReplaced: false, moderationStatus: "approved", source: "reed" };
   assert.equal(hasPublicPage(job), true);
   assert.equal(hasPublicPage({ ...job, source: "adzuna" }), false);
   assert.equal(hasPublicPage({ ...job, source: "adzuna", isActive: true }), true);
