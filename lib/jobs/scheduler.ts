@@ -16,6 +16,7 @@ const DEFAULT_INTERVAL_MIN: Record<string, number> = {
   the_muse: 90,
   findwork: 60,
   recruitmentrevolution: 180,
+  company_site: 24 * 60, // see import-company-jobs below
 };
 
 /**
@@ -129,6 +130,14 @@ export async function registerSchedules(): Promise<void> {
     { name: "find-company-websites" },
   );
   summary.push({ id: "maintenance:find-company-websites", everyMin: 3 * 60 });
+
+  // Jobs from employers' own sites: known feeds daily, then new companies.
+  await maintenanceQueue.upsertJobScheduler(
+    "maintenance:import-company-jobs",
+    { pattern: "20 */2 * * *" },
+    { name: "import-company-jobs" },
+  );
+  summary.push({ id: "maintenance:import-company-jobs", everyMin: 2 * 60 });
 
   // Weekly check against Companies House (streams about 490 MB).
   await maintenanceQueue.upsertJobScheduler(

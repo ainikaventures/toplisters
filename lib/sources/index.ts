@@ -49,8 +49,19 @@ export const sources: readonly JobSource[] = [
   ...jsonLdSources,
 ];
 
+/** Jobs read from employers' own sites. Imported by lib/companies/jobs.ts, not
+ *  by the source scheduler, so this only describes them. */
+export const companySite: JobSource = {
+  name: "company_site",
+  displayName: "the company's own website",
+  attribution: "via the company's careers page",
+  isEnabled: () => false,
+  fetch: async () => [],
+  normalize: () => [],
+};
+
 export function getSource(name: string): JobSource | undefined {
-  return sources.find((s) => s.name === name);
+  return [...sources, companySite].find((s) => s.name === name);
 }
 
 export function enabledSources(): JobSource[] {
