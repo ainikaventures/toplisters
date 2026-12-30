@@ -1,29 +1,17 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import type { Job } from "@/lib/generated/prisma/client";
+import type { Job, Prisma } from "@/lib/generated/prisma/client";
+import { hasCategory } from "@/lib/format";
 
-/**
- * Spec line 154: "Similar jobs" — same category + same/nearby country.
- *
- * Phase-1 simplification: any active job sharing either the category OR the
- * country of the source job, ordered by recency. We oversample to 8 so the
- * UI can show a tidy two-row strip; the caller can slice further. A more
- * sophisticated relevance score (category-and-country > category > country)
- * is a future tweak — bundling both as an OR keeps the query indexable
- * via the existing (category, is_active) and (country_code, is_active)
- * composite indexes.
- */
-export async function fetchSimilarJobs(currentJob: Job, take = 8): Promise<Job[]> {
-  return prisma.job.findMany({
-    where: {
-      id: { not: currentJob.id },
-      isActive: true,
-      OR: [
-        { category: currentJob.category },
-        { countryCode: currentJob.countryCode },
-      ],
-    },
-    orderBy: { postedDate: "desc" },
-    take,
-  });
+/** Same kind of job in the same country first; other jobs of that kind fill the rest. */
+export async function fetchSimilarJobs(job: Job, take = 8): Promise<Job[]> {
+  if (!hasCategory(job.category)) return [];
+  const find = (where: Prisma.JobWhereInput, n: number) =>
+    prisma.job.findMany({
+      where: { isActive: true, category: job.category, id: { not: job.id }, ...where },
+      orderBy: { postedDate: "desc" },
+      take: n,
+    });
+  const near = await find({ countryCode: job.countryCode }, take);
+  return near.length === take ? near : [...near, ...(await find({ countryCode: { not: job.countryCode } }, take - near.length))];
 }

@@ -5,6 +5,7 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { InitialsAvatar } from "@/app/jobs/_components/InitialsAvatar";
+import { LISTED_EMPLOYER } from "@/lib/companies/industries";
 import { pageOpenGraph } from "@/lib/seo/og";
 import { COUNTIES, countyBySlug, NATIONS, type Nation } from "@/lib/uk/counties";
 
@@ -53,7 +54,7 @@ export default async function CompaniesPage({
   const at = county ? { county: county.slug } : nation ? { nation } : null;
   const where: Prisma.CompanyWhereInput = {
     ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
-    ...(world ? {} : { ukEmployer: true }),
+    ...(world ? {} : LISTED_EMPLOYER),
     ...(at && !world ? { locations: { some: at } } : {}),
   };
   const pageHref = (n: number) =>

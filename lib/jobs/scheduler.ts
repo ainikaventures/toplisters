@@ -130,6 +130,14 @@ export async function registerSchedules(): Promise<void> {
   );
   summary.push({ id: "maintenance:find-company-websites", everyMin: 3 * 60 });
 
+  // Weekly check against Companies House (streams about 490 MB).
+  await maintenanceQueue.upsertJobScheduler(
+    "maintenance:check-companies-house",
+    { pattern: "0 2 * * 1" },
+    { name: "check-companies-house" },
+  );
+  summary.push({ id: "maintenance:check-companies-house", everyMin: 7 * 24 * 60 });
+
   // Daily UK Licensed-Sponsor refresh at 05:30 UTC — gov.uk republishes the
   // register on business mornings, so we pick it up after. Re-tags every
   // active GB employer (Task 8). Safe to run repeatedly (idempotent).

@@ -76,6 +76,9 @@ export function JobListItem({ job }: { job: Job }) {
         ) : null}
 
         <ul className="mt-2 flex flex-wrap items-center gap-1.5">
+          {job.isActive ? null : (
+            <li className="rounded-full border border-foreground/40 px-2 py-0.5 text-xs font-medium text-foreground">Closed</li>
+          )}
           <li>
             <LocationBadge countryCode={job.countryCode} />
           </li>

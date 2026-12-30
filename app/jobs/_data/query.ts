@@ -12,6 +12,8 @@ export interface JobFilters {
   q: string | null;
   country: string | null;
   category: string | null;
+  /** Jobs at companies in this industry (slug, lib/companies/industries.ts). */
+  industry: string | null;
   workMode: $Enums.WorkMode | null;
   jobType: $Enums.JobType | null;
   collarType: $Enums.CollarType | null;
@@ -82,6 +84,8 @@ function buildSqlAndClauses(filters: JobFilters): Prisma.Sql {
     clauses.push(Prisma.sql`country_code = ${filters.country}`);
   if (filters.category)
     clauses.push(Prisma.sql`category = ${filters.category}`);
+  if (filters.industry)
+    clauses.push(Prisma.sql`company_name = ANY(ARRAY(SELECT unnest(company_names) FROM companies WHERE industry = ${filters.industry}))`);
   if (filters.workMode)
     clauses.push(Prisma.sql`work_mode::text = ${filters.workMode}`);
   if (filters.jobType)
@@ -126,19 +130,21 @@ async function fetchRanked(
   return { jobs, total };
 }
 
-/** Listing with FTS: rank by ts_rank then recency, then materialise via Prisma. */
-async function fetchFts(
+/** Raw SQL listing, for a search term (ranked) or an industry. */
+async function fetchSql(
   filters: JobFilters,
   page: number,
 ): Promise<JobListResult> {
   const q = filters.q ?? "";
   const filterSql = buildSqlAndClauses(filters);
+  const match = q ? Prisma.sql`AND search_vector @@ plainto_tsquery('english', ${q})` : Prisma.empty;
+  const rank = q ? Prisma.sql`ts_rank(search_vector, plainto_tsquery('english', ${q})) DESC,` : Prisma.empty;
 
   const totalRows = await prisma.$queryRaw<{ count: bigint }[]>`
     SELECT COUNT(*)::bigint AS count
     FROM jobs
     WHERE is_active = true
-      AND search_vector @@ plainto_tsquery('english', ${q})
+      ${match}
       ${filterSql}
   `;
   const total = Number(totalRows[0]?.count ?? 0);
@@ -147,10 +153,10 @@ async function fetchFts(
     SELECT id
     FROM jobs
     WHERE is_active = true
-      AND search_vector @@ plainto_tsquery('english', ${q})
+      ${match}
       ${filterSql}
     ORDER BY
-      ts_rank(search_vector, plainto_tsquery('english', ${q})) DESC,
+      ${rank}
       is_featured DESC,
       posted_date DESC
     LIMIT ${PAGE_SIZE}
@@ -172,7 +178,7 @@ export async function fetchJobs(
   filters: JobFilters,
   page: number,
 ): Promise<JobListResult> {
-  return filters.q ? fetchFts(filters, page) : fetchRanked(filters, page);
+  return filters.q || filters.industry ? fetchSql(filters, page) : fetchRanked(filters, page);
 }
 
 export interface JobsFacets {

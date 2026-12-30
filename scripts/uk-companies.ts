@@ -3,6 +3,7 @@
  *
  *   npm run uk-companies -- find [--pages 3] [--dry]       # employers in every county, from Reed
  *   npm run uk-companies -- websites [--limit 300] [--dry] # website, careers page, hiring system
+ *   npm run uk-companies -- registry [--dry]                 # check against Companies House
  *   npm run uk-companies -- sponsors                       # licensed sponsor register
  *   npm run uk-companies -- website <slug> <url> [careers url]  # set by hand, for sites that block us
  *   npm run uk-companies -- status
@@ -10,6 +11,7 @@
 import "dotenv/config";
 import { prisma } from "../lib/db";
 import { findOnReed, findWebsites, markSponsors, saveFound } from "../lib/companies/uk";
+import { checkRegistry } from "../lib/companies/registry";
 import { COUNTIES } from "../lib/uk/counties";
 
 const args = process.argv.slice(2);
@@ -37,27 +39,31 @@ async function main() {
       console.log(`✓ ${name}`);
       break;
     }
+    case "registry":
+      console.log(await checkRegistry({ save: !dry }));
+      break;
     case "sponsors":
       console.log(await markSponsors());
       break;
     case "status": {
       const uk = { ukEmployer: true };
-      const [companies, checked, website, careers, platforms, counties] = await Promise.all([
+      const [companies, checked, website, careers, registered, platforms, counties] = await Promise.all([
         prisma.company.count({ where: uk }),
         prisma.company.count({ where: { ...uk, websiteCheckedAt: { not: null } } }),
         prisma.company.count({ where: { ...uk, website: { not: null } } }),
         prisma.company.count({ where: { ...uk, careersUrl: { not: null } } }),
+        prisma.company.count({ where: { ...uk, companyNumber: { not: null } } }),
         prisma.company.groupBy({ by: ["hiringPlatform"], where: { ...uk, hiringPlatform: { not: null } }, _count: true }),
         prisma.companyLocation.groupBy({ by: ["county"], _count: true }),
       ]);
-      console.log({ companies, checked, website, careers });
+      console.log({ companies, checked, website, careers, registered });
       console.table(platforms.sort((a, b) => b._count - a._count).map((p) => ({ system: p.hiringPlatform, companies: p._count })));
       const have = new Map(counties.map((c) => [c.county, c._count]));
       console.log("Counties with no company yet:", COUNTIES.filter((c) => !have.has(c.slug)).map((c) => c.name).join(", ") || "none");
       break;
     }
     default:
-      console.error("Use: find | websites | website | sponsors | status");
+      console.error("Use: find | websites | website | registry | sponsors | status");
       process.exitCode = 1;
   }
 }

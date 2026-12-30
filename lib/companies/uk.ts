@@ -119,7 +119,7 @@ export async function findWebsites(limit: number, { save = true, log = console.l
           data: {
             websiteCheckedAt: new Date(),
             // A site that is down today keeps what we found before.
-            ...(hit ? { website: hit.website, careersUrl: hit.careersUrl, hiringPlatform: hit.platform?.name ?? null } : {}),
+            ...(hit ? { website: hit.website, careersUrl: hit.careersUrl, hiringPlatform: hit.platform?.name ?? null, siteNumbers: hit.numbers } : {}),
           },
         });
         if (board) await saveAtsSource({ ...board, companyName: c.name, normalizedName: c.normalizedName, confidence: "verified" });

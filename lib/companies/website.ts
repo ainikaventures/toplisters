@@ -5,6 +5,7 @@
  */
 import type { AtsPlatform } from "@/lib/sources/ats-registry";
 import { companyKey } from "./names";
+import { numbersOnSite } from "./registry-match";
 
 const UA = "Mozilla/5.0 (compatible; ToplistersBot/1.0; +https://toplisters.xyz)";
 const MAX_BYTES = 2_000_000;
@@ -90,6 +91,23 @@ export function careersLinks(page: Page): string[] {
     scored.set(url.href, Math.max(scored.get(url.href) ?? 0, score));
   }
   return [...scored].sort((a, b) => b[1] - a[1]).map(([href]) => href);
+}
+
+/** The page most likely to give the company's registration number. */
+export function legalLink(page: Page): string | null {
+  const links = [...page.html.matchAll(/<a\b[^>]*?href=["']([^"'#]+)["']/gi)].flatMap((m) => {
+    try {
+      const url = new URL(unescapeHtml(m[1]), page.url);
+      return url.origin === new URL(page.url).origin ? [url] : [];
+    } catch {
+      return [];
+    }
+  });
+  for (const re of [/legal|imprint/i, /terms/i, /privacy/i, /contact/i]) {
+    const hit = links.find((l) => re.test(l.pathname) && !/\.pdf$/i.test(l.pathname));
+    if (hit) return hit.href;
+  }
+  return null;
 }
 
 export interface Platform {
@@ -191,6 +209,8 @@ export interface WebsiteResult {
   website: string;
   careersUrl: string | null;
   platform: Platform | null;
+  /** Companies House numbers the site gives. */
+  numbers: string[];
 }
 
 /** `hint` is a domain a job source gave us for this company. */
@@ -210,7 +230,12 @@ export async function findWebsite(name: string, hint?: string | null): Promise<W
   }
   if (!home) return null;
 
-  const result: WebsiteResult = { website: new URL(home.url).origin, careersUrl: null, platform: detectPlatform(home.html) };
+  const result: WebsiteResult = { website: new URL(home.url).origin, careersUrl: null, platform: detectPlatform(home.html), numbers: numbersOnSite(visibleText(home.html)) };
+  if (result.numbers.length === 0) {
+    const legal = legalLink(home);
+    const page = legal ? await readPage(legal) : null;
+    if (page && page !== "blocked") result.numbers = numbersOnSite(visibleText(page.html));
+  }
   // The first careers page often only introduces the list of jobs, so follow one more link.
   let page: Page | null = home;
   for (let step = 0; step < 2 && page; step++) {

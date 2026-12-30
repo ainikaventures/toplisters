@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import type { Job } from "@/lib/generated/prisma/client";
 import { notFound, redirect } from "next/navigation";
@@ -5,8 +6,10 @@ import { prisma } from "@/lib/db";
 import { slugify } from "@/lib/slug";
 import { locationLabel, salaryLabel, relativeTime } from "@/lib/format";
 import { LocationBadge } from "@/app/_components/LocationBadge";
+import { hasPublicPage } from "@/lib/jobs/visible";
 import { getSource, jobAttribution } from "@/lib/sources";
 import { HeroBanner } from "./_components/HeroBanner";
+import { ClosedNotice } from "./_components/ClosedNotice";
 import { ApplyButton } from "./_components/ApplyButton";
 import { JobJsonLd } from "./_components/JobJsonLd";
 import { SimilarJobs } from "./_components/SimilarJobs";
@@ -19,7 +22,7 @@ import { BreadcrumbJsonLd } from "@/components/schema/BreadcrumbJsonLd";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/seo/Breadcrumbs";
 import { pageOpenGraph } from "@/lib/seo/og";
 import { cityToSlug, countryToSlug } from "@/lib/locations";
-import { countryName } from "@/lib/format";
+import { countryName, hasCategory } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +35,8 @@ interface PageParams {
 
 async function getJob(id: string) {
   try {
-    return await prisma.job.findUnique({ where: { id } });
+    const job = await prisma.job.findUnique({ where: { id } });
+    return job && hasPublicPage(job) ? job : null;
   } catch (error) {
     // Next's own log line doesn't say which page failed.
     console.error(`[job page] ${id} failed to load:`, error);
@@ -131,6 +135,7 @@ export async function generateMetadata({
     title: `${job.title} — ${job.companyName}`,
     description,
     alternates: { canonical },
+    ...(job.isActive ? {} : { robots: { index: false } }),
     openGraph: pageOpenGraph({
       title: `${job.title} at ${job.companyName}`,
       description,
@@ -160,7 +165,14 @@ export default async function JobDetailPage({
   const attribution = source ? jobAttribution(job, source.displayName) : null;
   const salary = salaryLabel(job);
   const visa = detectVisaSponsorshipDetail(job.descriptionText);
-  const similar = await fetchSimilarJobs(job);
+  const [similar, company] = await Promise.all([
+    fetchSimilarJobs(job),
+    prisma.company.findFirst({ where: { companyNames: { has: job.companyName } }, select: { slug: true } }),
+  ]);
+  const similarHref = `/jobs?${new URLSearchParams({
+    ...(hasCategory(job.category) ? { category: job.category } : {}),
+    ...(job.countryCode !== "ZZ" ? { country: job.countryCode } : {}),
+  })}`;
 
   // Breadcrumb ladder. ZZ ("unknown") jobs degrade to a 2-step trail so
   // we don't link to a nonexistent country page. The visible component
@@ -194,7 +206,7 @@ export default async function JobDetailPage({
 
   return (
     <article className="mx-auto max-w-4xl px-6 py-10">
-      <JobJsonLd job={job} siteUrl={SITE_URL} />
+      {job.isActive ? <JobJsonLd job={job} siteUrl={SITE_URL} /> : null}
       <BreadcrumbJsonLd items={breadcrumbs} />
       <Breadcrumbs className="mb-6" items={trail} />
 
@@ -205,7 +217,13 @@ export default async function JobDetailPage({
           {job.title}
         </h1>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground/70">
-          <span className="font-medium text-foreground">{job.companyName}</span>
+          {company ? (
+            <Link href={`/company/${company.slug}`} className="font-medium text-foreground underline underline-offset-2">
+              {job.companyName}
+            </Link>
+          ) : (
+            <span className="font-medium text-foreground">{job.companyName}</span>
+          )}
           {job.city ? <span>{job.city}</span> : null}
           <LocationBadge countryCode={job.countryCode} />
           {salary ? <span>{salary}</span> : null}
@@ -215,16 +233,28 @@ export default async function JobDetailPage({
               {job.workMode}
             </span>
           ) : null}
+          {hasCategory(job.category) ? (
+            <Link
+              href={similarHref}
+              className="rounded-full border border-foreground/25 px-2.5 py-0.5 text-xs font-medium text-foreground underline-offset-2 hover:border-foreground/60 hover:underline"
+            >
+              {job.category}
+            </Link>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
-          <ApplyButton
-            jobId={job.id}
-            company={job.companyName}
-            city={job.city}
-            countryCode={job.countryCode}
-            isRemote={job.workMode === "remote"}
-          />
+          {job.isActive ? (
+            <ApplyButton
+              jobId={job.id}
+              company={job.companyName}
+              city={job.city}
+              countryCode={job.countryCode}
+              isRemote={job.workMode === "remote"}
+            />
+          ) : (
+            <ClosedNotice />
+          )}
           {attribution ? (
             <span className="text-xs text-foreground/50">
               {attribution.before}
@@ -274,7 +304,7 @@ export default async function JobDetailPage({
       ) : null}
 
       <AdSlot placement="detail" />
-      <SimilarJobs jobs={similar} />
+      <SimilarJobs jobs={similar} href={similarHref} />
     </article>
   );
 }
