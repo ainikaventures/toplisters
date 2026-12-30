@@ -6,7 +6,8 @@ import { extractJobPostings } from "@/lib/sources/jsonld/extract";
 import { normalizeJobPosting } from "@/lib/sources/jsonld/normalize";
 import type { NormalizedJob } from "@/lib/sources/types";
 import { htmlToPlainText } from "@/lib/sources/utils";
-import { careersLinks, readBody, readPage, visibleText, type Page } from "./website";
+import { companyKey } from "./names";
+import { careersLinks, isMissing, readBody, readPage, visibleText, type Page } from "./website";
 
 type Node = Record<string, unknown>;
 export interface Posting {
@@ -22,7 +23,7 @@ const place = (city: unknown, region: unknown, country: unknown) => ({
 
 interface Feed {
   /** The account, from a link or a page that uses this system. */
-  find: RegExp;
+  find: RegExp[];
   url: (id: string) => string;
   read: (body: string) => Posting[];
 }
@@ -31,7 +32,11 @@ const list = (body: string, key: string) => ((JSON.parse(body) as Record<string,
 
 const FEEDS: Record<string, Feed> = {
   workable: {
-    find: /apply\.workable\.com\/(?!(?:j|api|assets|static)\/)([a-z0-9][a-z0-9-]*)/i,
+    find: [
+      /apply\.workable\.com\/(?!(?:j|api|assets|static)\/)([a-z0-9][a-z0-9-]*)/i,
+      /\/\/(?!(?:www|apply|jobs|help|resources|get|careers|status)\.)([a-z0-9][a-z0-9-]*)\.workable\.com/i,
+      /whr_embed\s*\(\s*["']?(\d+)/, // a list embedded in the company's own page
+    ],
     url: (id) => `https://apply.workable.com/api/v1/widget/accounts/${id}?details=true`,
     read: (body) =>
       list(body, "jobs").map((j) => ({
@@ -44,7 +49,7 @@ const FEEDS: Record<string, Feed> = {
       })),
   },
   recruitee: {
-    find: /([a-z0-9-]+)\.recruitee\.com/i,
+    find: [/\/\/(?!(?:www|api|careers-analytics|assets|docs|support)\.)([a-z0-9-]+)\.recruitee\.com/i],
     url: (id) => `https://${id}.recruitee.com/api/offers/`,
     read: (body) =>
       list(body, "offers").map((j) => {
@@ -65,7 +70,7 @@ const FEEDS: Record<string, Feed> = {
   },
   teamtailor: {
     // Companies often use their own address for this one, so the account is a host.
-    find: /\b((?!www\.|app\.|api\.|assets|images|scripts|support\.)[a-z0-9-]+(?:\.[a-z]{2})?\.teamtailor\.com)/i,
+    find: [/\b((?!www\.|app\.|api\.|assets|images|scripts|support\.)[a-z0-9-]+(?:\.[a-z]{2})?\.teamtailor\.com)/i],
     url: (host) => `https://${host}/jobs.json`,
     read: (body) => list(body, "items").flatMap((j) => (j._jobposting ? [{ url: String(j.url), node: j._jobposting as Node }] : [])),
   },
@@ -75,7 +80,7 @@ const FEEDS: Record<string, Feed> = {
 export function feedOn(page: Page): string | null {
   for (const text of [page.url, page.html])
     for (const [name, feed] of Object.entries(FEEDS)) {
-      const id = text.match(feed.find)?.[1];
+      const id = feed.find.map((re) => text.match(re)?.[1]).find(Boolean);
       if (id) return `${name}:${id.toLowerCase()}`;
     }
   if (/teamtailor-cdn/i.test(page.html)) return `teamtailor:${new URL(page.url).hostname}`;
@@ -135,17 +140,19 @@ export function toJob({ url, node, workMode }: Posting, company: { id: string; n
 export const COMPANY_SITE = "company_site";
 
 export type ReadResult =
-  /** `complete`: every open job is in the list. */
-  | { feed: string; postings: Posting[]; complete: boolean }
+  /** `listed`: every address the site shows as a job, or null when `postings`
+   *  is already the full list. */
+  | { feed: string; postings: Posting[]; listed: Set<string> | null }
   | { feed: null; reason: "unreadable" | "recruiter" | "no job details" };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const MAX_PAGES = 40;
+const MAX_PAGES = 80;
 
 export async function readJobPage(url: string): Promise<Posting | "gone" | "failed"> {
   const page = await readPage(url);
   if (page === "blocked") return "failed";
-  if (!page) return "gone";
+  // A slow or broken page is no proof that the job has closed.
+  if (!page) return (await isMissing(url)) ? "gone" : "failed";
   const node = extractJobPostings(page.html)[0] as Node | undefined;
   return node && open(node) ? { url, node } : "gone";
 }
@@ -155,14 +162,61 @@ async function readFeed(feed: string): Promise<ReadResult> {
   const body = await readBody(FEEDS[name].url(id));
   if (!body) return { feed: null, reason: "unreadable" };
   try {
-    return { feed, postings: parseFeed(name, body), complete: true };
+    return { feed, postings: parseFeed(name, body), listed: null };
   } catch {
     return { feed: null, reason: "unreadable" };
   }
 }
 
-/** Every job a company publishes, starting from its careers page. */
-export async function readCompanyJobs(careersUrl: string, website: string | null, known: string | null): Promise<ReadResult> {
+/** "careers.acme.co.uk" and "www.acme.co.uk" are one owner. */
+export function siteOwner(url: string): string {
+  const parts = new URL(url).hostname.split(".");
+  return parts.slice(/^(co|org|ac|gov|nhs|ltd|plc|sch|net|me)$/.test(parts[parts.length - 2]) ? -3 : -2).join(".");
+}
+
+/** Which section of a site a page is in: /jobs/sales/baker-12 → acme.co.uk/jobs/sales. */
+export function section(url: string): string {
+  const { hostname, pathname } = new URL(url);
+  const dirs = pathname.split("/").filter(Boolean).slice(0, -1).filter((d) => !/\d/.test(d));
+  return [hostname, ...dirs.slice(0, 3)].join("/");
+}
+
+/** Job addresses in a site's sitemap. */
+async function sitemapJobs(origin: string): Promise<string[]> {
+  const robots = (await readBody(`${origin}/robots.txt`)) ?? "";
+  const named = [...robots.matchAll(/^sitemap:\s*(\S+)/gim)].map((m) => m[1]);
+  const todo = (named.length ? named : [`${origin}/sitemap.xml`]).slice(0, 3);
+  const out = new Set<string>();
+  const jobby = (u: string) => Number(/job|vacanc|career|position|role/i.test(u));
+  for (let read = 0; todo.length && read < 8; read++) {
+    const url = todo.shift()!;
+    if (!URL.canParse(url)) continue;
+    const xml = await readBody(url);
+    if (!xml) continue;
+    const locs = [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/g)].map((m) => m[1].replace(/&amp;/g, "&")).filter((u) => URL.canParse(u));
+    if (/<sitemapindex/i.test(xml)) todo.unshift(...locs.sort((a, b) => jobby(b) - jobby(a)).slice(0, 6));
+    else for (const u of locs) if (JOB_LINK.test(u) && siteOwner(u) === siteOwner(origin)) out.add(u);
+  }
+  return [...out];
+}
+
+/** Is this posting the company's own? On its own site, yes. On a job site shared
+ *  by many employers, only if the posting names it. */
+export function isTheirs({ url, node }: Posting, company: { name: string; website: string | null }): boolean {
+  if (company.website && siteOwner(url) === siteOwner(company.website)) return true;
+  const employer = companyKey(String((node.hiringOrganization as Node | undefined)?.name ?? ""));
+  const key = companyKey(company.name);
+  return employer.length > 2 && (` ${employer} `.includes(` ${key} `) || ` ${key} `.includes(` ${employer} `));
+}
+
+/** Every job a company publishes, starting from its careers page. `have` holds
+ *  the addresses we already list, which needn't be opened again. */
+export async function readCompanyJobs(
+  company: { name: string; website: string | null; careersUrl: string },
+  known: string | null,
+  have: ReadonlySet<string> = new Set(),
+): Promise<ReadResult> {
+  const { website, careersUrl } = company;
   if (known && known !== "page") return readFeed(known);
   if (!known && website) {
     const home = await readPage(website);
@@ -183,17 +237,41 @@ export async function readCompanyJobs(careersUrl: string, website: string | null
   }
   if (feed) return readFeed(feed);
 
-  const links = [...new Set(pages.flatMap(jobLinks))].filter((l) => !pages.some((p) => p.url === l)).slice(0, MAX_PAGES);
+  const listed = new Set(pages.flatMap(jobLinks));
+  for (const origin of new Set(pages.map((p) => new URL(p.url).origin))) for (const u of await sitemapJobs(origin)) listed.add(u);
+  for (const p of pages) listed.delete(p.url);
+  // Articles and team pages look like jobs from their address alone, so open two
+  // pages in each part of the site and keep to the parts that hold jobs.
+  const sections = new Map<string, string[]>();
+  for (const u of listed) sections.set(section(u), [...(sections.get(section(u)) ?? []), u]);
+  const good = new Set([...have].map(section));
   const postings: Posting[] = [];
-  for (const [i, link] of links.entries()) {
-    // Most careers pages also link to articles, so look at a few before giving up.
-    if (i === 6 && postings.length === 0) break;
-    const hit = await readJobPage(link);
-    if (typeof hit === "object") postings.push(hit);
-    await sleep(700);
+  const read = async (url: string) => {
+    const hit = await readJobPage(url);
+    await sleep(500);
+    if (typeof hit !== "object" || !isTheirs(hit, company)) return false;
+    postings.push(hit);
+    return true;
+  };
+  const likely = (s: string) => Number(/\/(jobs?|vacanc|role|position|opening)/i.test(s));
+  const tried = new Set<string>();
+  const toTry = [...sections].filter(([s]) => !good.has(s)).sort((a, b) => likely(b[0]) - likely(a[0]) || b[1].length - a[1].length).slice(0, 5);
+  for (const [name, urls] of toTry)
+    for (const url of new Set([urls[0], urls[urls.length >> 1]])) {
+      tried.add(url);
+      if (await read(url)) {
+        good.add(name);
+        break;
+      }
+    }
+  if (good.size === 0) return { feed: null, reason: "no job details" };
+  const rest = [...good].flatMap((s) => sections.get(s) ?? []).filter((u) => !tried.has(u) && !have.has(u));
+  let misses = 0;
+  for (const url of rest.slice(0, MAX_PAGES)) {
+    misses = (await read(url)) ? 0 : misses + 1;
+    if (misses >= 12) break; // the rest have probably closed
   }
-  if (postings.length === 0) return { feed: null, reason: "no job details" };
   const employers = new Set(postings.map((p) => String((p.node.hiringOrganization as Node | undefined)?.name ?? "").toLowerCase()));
   if (employers.size > 3) return { feed: null, reason: "recruiter" };
-  return { feed: "page", postings, complete: false };
+  return { feed: "page", postings, listed };
 }

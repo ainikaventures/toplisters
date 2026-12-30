@@ -180,8 +180,8 @@ active jobs; to populate immediately after an aggregation cycle, run
 
 **Jobs straight from employers.** Migration `20261230220000_company_jobs` adds
 three columns to `companies` and `jobs.is_replaced` (auto-applied; additive). The
-worker reads each UK employer's own feed (Workable, Teamtailor, Recruitee) or the
-job details on its careers page. Greenhouse, Lever, Ashby, SmartRecruiters and
+worker reads each UK employer's own feed (Workable, Teamtailor, Recruitee), or the
+job details on its careers site, found through its links and sitemap. Greenhouse, Lever, Ashby, SmartRecruiters and
 Workday keep their own importers.
 
 Aggregator copies are hidden only after you switch that on:
