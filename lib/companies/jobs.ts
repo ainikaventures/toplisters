@@ -42,7 +42,10 @@ export async function importCompanyJobs(limit: number, { save = true, slug = und
       return log(`${c.name}: skipped`);
     }
     const start = new Date();
-    const result = await readCompanyJobs(c.careersUrl, c.website, c.jobsFeed);
+    const mine = { source: COMPANY_SITE, sourceId: { startsWith: `${c.id}:` }, isActive: true };
+    const have = await prisma.job.findMany({ where: mine, select: { id: true, sourceId: true, closingDate: true } });
+    const urlOf = (j: { sourceId: string }) => j.sourceId.slice(c.id.length + 1);
+    const result = await readCompanyJobs({ ...c, careersUrl: c.careersUrl }, c.jobsFeed, new Set(have.map(urlOf)));
     if (result.feed === null) {
       stats.noFeed++;
       log(`${c.name}: ${result.reason}`);
@@ -56,18 +59,19 @@ export async function importCompanyJobs(limit: number, { save = true, slug = und
     log(`${c.name}: ${jobs.length} of ${result.postings.length} jobs from ${result.feed}`);
     if (!save) return;
     await importJobs(COMPANY_SITE, jobs);
-    await prisma.company.update({ where: { id: c.id }, data: { jobsFeed: result.complete || jobs.length > 0 ? result.feed : null, jobsCheckedAt: start } });
+    await prisma.company.update({ where: { id: c.id }, data: { jobsFeed: !result.listed || jobs.length > 0 || have.length > 0 ? result.feed : null, jobsCheckedAt: start } });
 
-    // Close what the company no longer lists. A careers page may show only its
-    // newest jobs, so there we open each missing job before closing it.
-    const missing = await prisma.job.findMany({
-      where: { source: COMPANY_SITE, sourceId: { startsWith: `${c.id}:` }, isActive: true, lastSeenAt: { lt: start } },
-      select: { id: true, applyUrl: true },
-      take: 60,
-    });
+    // Close what the company no longer lists. A careers page may not list every
+    // job, so there we open a missing one before closing it.
+    const ended = (j: { closingDate: Date | null }) => j.closingDate !== null && j.closingDate.getTime() < Date.now() - 864e5;
+    if (result.listed) {
+      const still = have.filter((j) => result.listed!.has(urlOf(j)) && !ended(j)).map((j) => j.id);
+      await prisma.job.updateMany({ where: { id: { in: still } }, data: { lastSeenAt: new Date() } });
+    }
+    const missing = await prisma.job.findMany({ where: { ...mine, lastSeenAt: { lt: start } }, select: { id: true, sourceId: true, closingDate: true }, orderBy: { lastSeenAt: "asc" }, take: result.listed ? 40 : undefined });
     for (const job of missing) {
-      if (!result.complete) {
-        const page = await readJobPage(job.applyUrl);
+      if (result.listed && !ended(job)) {
+        const page = await readJobPage(urlOf(job));
         if (page === "failed") continue;
         if (page !== "gone") {
           await prisma.job.update({ where: { id: job.id }, data: { lastSeenAt: new Date() } });

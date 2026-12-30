@@ -199,6 +199,12 @@ function robotsFor(origin: string): Promise<string | null> {
   return text;
 }
 
+/** Does the site itself say this page doesn't exist? */
+export async function isMissing(url: string): Promise<boolean> {
+  const res = await get(url);
+  return res?.status === 404 || res?.status === 410;
+}
+
 /** A public data feed, if the site lets us read it. */
 export async function readBody(url: string): Promise<string | null> {
   const target = new URL(url);
@@ -226,6 +232,16 @@ export async function readPage(url: string): Promise<Page | "blocked" | null> {
 }
 
 const bare = (host: string) => host.replace(/^www\./, "").split(".")[0];
+
+/** Some sites build their menu with scripts, so we can't see the careers link. */
+async function guessCareersPage(home: string): Promise<string | null> {
+  for (const path of ["/careers", "/jobs", "/vacancies", "/work-for-us"]) {
+    const page = await readPage(new URL(path, home).href);
+    // Many sites answer any address with their home page or "not found".
+    if (page && page !== "blocked" && CAREERS_PATH.test(new URL(page.url).pathname) && /career|job|vacanc|work (for|with)|join/.test(titleOf(page))) return page.url;
+  }
+  return null;
+}
 
 export interface WebsiteResult {
   website: string;
@@ -261,10 +277,12 @@ export async function findWebsite(name: string, hint?: string | null): Promise<W
     const page = legal ? await readPage(legal) : null;
     if (page && page !== "blocked") result.numbers = numbersOnSite(visibleText(page.html));
   }
+  if (careersLinks(home).length === 0) result.careersUrl = await guessCareersPage(home.url);
   // The first careers page often only introduces the list of jobs, so follow one more link.
   let page: Page | null = home;
   for (let step = 0; step < 2 && page; step++) {
-    const link: string | undefined = careersLinks(page).find((l) => l !== home!.url && l !== result.careersUrl);
+    const guessed: string | null = step === 0 ? result.careersUrl : null;
+    const link: string | undefined = guessed ?? careersLinks(page).find((l) => l !== home!.url && l !== result.careersUrl);
     if (!link) break;
     const linked = detectPlatform(link);
     const next: Page | "blocked" | null = linked?.board ? null : await readPage(link);

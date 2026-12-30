@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { feedOn, isRecruiterSite, jobLinks, parseFeed, toJob } from "../lib/companies/feeds";
+import { feedOn, isRecruiterSite, isTheirs, jobLinks, parseFeed, section, siteOwner, toJob } from "../lib/companies/feeds";
 import { careersLinks } from "../lib/companies/website";
 import { coveredCountries } from "../lib/jobs/replaced-rules";
 import { hasPublicPage } from "../lib/jobs/visible";
@@ -15,6 +15,9 @@ test("finds the hiring feed a careers page uses", () => {
   assert.equal(feedOn(page('<script src="https://assets-aws.teamtailor-cdn.com/x.js">')), "teamtailor:careers.acme.co.uk");
   assert.equal(feedOn(page('<a href="https://acme.na.teamtailor.com/jobs">')), "teamtailor:acme.na.teamtailor.com");
   assert.equal(feedOn(page('<a href="https://bunq.recruitee.com/o/x">')), "recruitee:bunq");
+  assert.equal(feedOn(page('<a href="https://acme.workable.com/jobs/123">')), "workable:acme");
+  assert.equal(feedOn(page("<script src='https://www.workable.com/assets/embed.js'></script><script>whr_embed(748137, {detail: 'titles'})</script>")), "workable:748137");
+  assert.equal(feedOn(page('"https://careers-analytics.recruitee.com"')), null);
   assert.equal(feedOn(page("<a href='/jobs'>Jobs</a>")), null);
 });
 
@@ -72,4 +75,19 @@ test("copies are hidden only where the employer's own jobs cover them", () => {
 test("a hidden copy has no public page and is not called closed", () => {
   assert.equal(hasPublicPage({ isActive: false, isReplaced: true, moderationStatus: "approved", source: "reed" }), false);
   assert.equal(hasPublicPage({ isActive: false, isReplaced: false, moderationStatus: "approved", source: "reed" }), true);
+});
+
+test("on a job site shared by many employers, a job must name the company", () => {
+  const job = (url: string, employer?: string) => ({ url, node: employer ? { hiringOrganization: { name: employer } } : {} });
+  assert.equal(isTheirs(job("https://careers.acme.co.uk/job/1"), acme), true);
+  assert.equal(isTheirs(job("https://schooljobs.com/job/1", "Acme Ltd"), acme), true);
+  assert.equal(isTheirs(job("https://schooljobs.com/job/1", "Another School"), acme), false);
+  assert.equal(isTheirs(job("https://schooljobs.com/job/1"), acme), false);
+  assert.equal(siteOwner("https://careers.acme.co.uk/x"), "acme.co.uk");
+  assert.equal(siteOwner("https://jobs.acme.com/x"), "acme.com");
+});
+
+test("sections of a site", () => {
+  assert.equal(section("https://a.com/uk/en/job/16178/Lead-Engineer"), "a.com/uk/en/job");
+  assert.equal(section("https://a.com/careers/our-values"), "a.com/careers");
 });
