@@ -6,6 +6,7 @@ import { extractJobPostings } from "@/lib/sources/jsonld/extract";
 import { normalizeJobPosting } from "@/lib/sources/jsonld/normalize";
 import type { NormalizedJob } from "@/lib/sources/types";
 import { htmlToPlainText } from "@/lib/sources/utils";
+import { readLabelledJob, soundsLikeRecruiter } from "./job-page";
 import { companyKey } from "./names";
 import { careersLinks, isMissing, readBody, readPage, visibleText, type Page } from "./website";
 
@@ -14,6 +15,9 @@ export interface Posting {
   url: string;
   node: Node;
   workMode?: NormalizedJob["workMode"];
+  /** Read from an ordinary page: its location is as written, and still has to
+   *  be matched to a UK town. */
+  labelled?: { location: string };
 }
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -118,10 +122,12 @@ export function isRecruiterSite(page: Page, home = false): boolean {
 const open = (node: Node) => !str(node.validThrough) || !(new Date(String(node.validThrough)).getTime() < Date.now() - 864e5);
 
 /** Our own record of a posting. Null when it lacks something we would have to guess. */
-export function toJob({ url, node, workMode }: Posting, company: { id: string; name: string; website: string | null }): NormalizedJob | null {
+export function toJob({ url, node, workMode, labelled }: Posting, company: { id: string; name: string; website: string | null }): NormalizedJob | null {
   const posted = str(node.datePosted);
   // No date, or a placeholder such as 1970.
-  if (!posted || !(new Date(posted).getTime() > Date.UTC(2015, 0)) || !open(node)) return null;
+  const noDate = labelled !== undefined && !posted;
+  if (!noDate && (!posted || !(new Date(posted).getTime() > Date.UTC(2015, 0)))) return null;
+  if (!open(node)) return null;
   const title = htmlToPlainText(str(node.title));
   if (!title || /\bcareers$/i.test(title)) return null; // the site's name, not a job's
   const job = normalizeJobPosting({ ...node, title, url, identifier: url, hiringOrganization: { name: company.name } }, url, {
@@ -130,6 +136,7 @@ export function toJob({ url, node, workMode }: Posting, company: { id: string; n
   if (!job || job.locationText === "Unknown" || job.descriptionText.length < 100) return null;
   return {
     ...job,
+    postedDateKnown: !noDate,
     sourceId: `${company.id}:${url}`.slice(0, 500),
     companyDomain: company.website ? new URL(company.website).hostname.replace(/^www\./, "") : null,
     // "onsite" is only a default there.
@@ -148,13 +155,27 @@ export type ReadResult =
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MAX_PAGES = 80;
 
+/** Some systems (Eploy) split the advert between several fields. */
+export function withFullText(node: Node): Node {
+  if (htmlToPlainText(str(node.description)).length >= 200) return node;
+  const parts = [node.description, node.responsibilities, node.qualifications, node.experienceRequirements, node.jobBenefits].flatMap((v) => str(v) ?? []);
+  return { ...node, description: [...new Set(parts)].join("\n") };
+}
+
 export async function readJobPage(url: string): Promise<Posting | "gone" | "failed"> {
   const page = await readPage(url);
   if (page === "blocked") return "failed";
   // A slow or broken page is no proof that the job has closed.
   if (!page) return (await isMissing(url)) ? "gone" : "failed";
   const node = extractJobPostings(page.html)[0] as Node | undefined;
-  return node && open(node) ? { url, node } : "gone";
+  if (node) return open(node) ? { url, node: withFullText(node) } : "gone";
+  const job = readLabelledJob(page);
+  if (!job) return "gone";
+  const labelled = {
+    title: job.title, description: job.description, datePosted: job.posted, validThrough: job.closes, employmentType: job.employmentType,
+    ...(job.pay ? { baseSalary: { currency: "GBP", value: job.pay } } : {}),
+  };
+  return open(labelled) ? { url, node: labelled, labelled: { location: job.location } } : "gone";
 }
 
 async function readFeed(feed: string): Promise<ReadResult> {
@@ -204,6 +225,9 @@ async function sitemapJobs(origin: string): Promise<string[]> {
  *  by many employers, only if the posting names it. */
 export function isTheirs({ url, node }: Posting, company: { name: string; website: string | null }): boolean {
   if (company.website && siteOwner(url) === siteOwner(company.website)) return true;
+  // blenheimschoolscareers.com, or acme-homes.jobsite.com
+  const joined = companyKey(company.name).replace(/ /g, "");
+  if (joined.length >= 7 && new URL(url).hostname.replace(/^(www|careers?|jobs?)\./, "").replace(/-/g, "").startsWith(joined)) return true;
   const employer = companyKey(String((node.hiringOrganization as Node | undefined)?.name ?? ""));
   const key = companyKey(company.name);
   return employer.length > 2 && (` ${employer} `.includes(` ${key} `) || ` ${key} `.includes(` ${employer} `));
@@ -229,8 +253,13 @@ export async function readCompanyJobs(
   if (isRecruiterSite(first)) return { feed: null, reason: "recruiter" };
   const pages = [first];
   let feed = feedOn(first);
-  const next = feed ? undefined : careersLinks(first).find((l) => l !== first.url && l !== careersUrl);
-  if (next) {
+  const bare = (u: string) => u.replace(/[?#].*$/, "").replace(/\/$/, "");
+  const seen = new Set([first.url, careersUrl, ...(website ? [website] : [])].map(bare));
+  // The list of jobs is often one more click away, so try the likeliest links.
+  const lists = (u: string) => Number(/vacanc|\/jobs?\b|current|opening|search|roles/i.test(u));
+  const links = careersLinks(first).filter((l) => !seen.has(bare(l)) && !!seen.add(bare(l)));
+  for (const next of links.sort((a, b) => lists(b) - lists(a)).slice(0, 3)) {
+    if (feed) break;
     const page = await readPage(next);
     if (page && page !== "blocked") pages.push(page);
     feed = feedOn({ url: next, html: page && page !== "blocked" ? page.html : "" });
@@ -257,7 +286,8 @@ export async function readCompanyJobs(
   const tried = new Set<string>();
   const toTry = [...sections].filter(([s]) => !good.has(s)).sort((a, b) => likely(b[0]) - likely(a[0]) || b[1].length - a[1].length).slice(0, 5);
   for (const [name, urls] of toTry)
-    for (const url of new Set([urls[0], urls[urls.length >> 1]])) {
+    // Ordinary careers pages mix jobs with pages about the company.
+    for (const url of new Set(urls.length <= 6 ? urls : [0, 0.25, 0.5, 0.75].map((at) => urls[Math.floor(urls.length * at)]))) {
       tried.add(url);
       if (await read(url)) {
         good.add(name);
@@ -272,6 +302,6 @@ export async function readCompanyJobs(
     if (misses >= 12) break; // the rest have probably closed
   }
   const employers = new Set(postings.map((p) => String((p.node.hiringOrganization as Node | undefined)?.name ?? "").toLowerCase()));
-  if (employers.size > 3) return { feed: null, reason: "recruiter" };
+  if (employers.size > 3 || soundsLikeRecruiter(postings.map((p) => String(p.node.description ?? "")))) return { feed: null, reason: "recruiter" };
   return { feed: "page", postings, listed };
 }

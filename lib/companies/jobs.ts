@@ -1,8 +1,10 @@
 /** Import jobs from each UK employer's own website or hiring system. */
 import { prisma } from "@/lib/db";
 import { importJobs } from "@/lib/sources/pipeline";
-import { COMPANY_SITE, readCompanyJobs, readJobPage, toJob } from "./feeds";
+import { loadUkPlaces, postcodePoints, type UkPlaces } from "@/lib/uk/places";
+import { COMPANY_SITE, readCompanyJobs, readJobPage, toJob, type Posting } from "./feeds";
 import { LISTED_EMPLOYER } from "./industries";
+import { POSTCODE_IN_TEXT, ukTown } from "./job-page";
 import { isAgencyName } from "./names";
 import { detectPlatform } from "./website";
 
@@ -14,6 +16,18 @@ export interface CompanyJobsStats {
   jobs: number;
   closed: number;
   noFeed: number;
+}
+
+/** Jobs from ordinary pages, kept only when we know which UK town they are in. */
+async function placed(postings: Posting[], places: UkPlaces): Promise<Posting[]> {
+  const postcode = (p: Posting) => p.labelled?.location.toUpperCase().match(POSTCODE_IN_TEXT)?.slice(1).join("") ?? "";
+  const points = await postcodePoints(postings.map(postcode)).catch(() => new Map<string, { lat: number; lng: number }>());
+  return postings.flatMap((p) => {
+    if (!p.labelled) return [p];
+    const point = points.get(postcode(p));
+    const town = ukTown(p.labelled.location, places) ?? (point ? places.nearest(point.lat, point.lng)?.town : null);
+    return town ? [{ ...p, node: { ...p.node, jobLocation: { address: { addressLocality: town, addressCountry: "GB" } } } }] : [];
+  });
 }
 
 /** Companies with a known feed are read daily, the rest looked at monthly. */
@@ -33,6 +47,7 @@ export async function importCompanyJobs(limit: number, { save = true, slug = und
     select: { id: true, name: true, website: true, careersUrl: true, jobsFeed: true },
   });
   const stats: CompanyJobsStats = { companies: 0, withJobs: 0, jobs: 0, closed: 0, noFeed: 0 };
+  let places: UkPlaces | undefined;
   const queue = [...companies];
   const one = async (c: (typeof companies)[number]) => {
     stats.companies++;
@@ -53,6 +68,7 @@ export async function importCompanyJobs(limit: number, { save = true, slug = und
       if (save) await prisma.company.update({ where: { id: c.id }, data: { jobsCheckedAt: start } });
       return;
     }
+    if (result.postings.some((p) => p.labelled)) result.postings = await placed(result.postings, (places ??= await loadUkPlaces()));
     const jobs = result.postings.flatMap((p) => toJob(p, c) ?? []);
     if (jobs.length > 0) stats.withJobs++;
     stats.jobs += jobs.length;

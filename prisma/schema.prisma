@@ -77,6 +77,7 @@ model Job {
   descriptionHtml  String           @map("description_html")
   descriptionText  String           @map("description_text")
   postedDate       DateTime         @map("posted_date")
+  postedDateKnown Boolean @default(true) @map("posted_date_known") // false = postedDate is when we first saw it
   closingDate      DateTime?        @map("closing_date")
   lastSeenAt       DateTime         @map("last_seen_at")
   // Written only via resolveSalary() in lib/salary.ts. salaryPeriod null with

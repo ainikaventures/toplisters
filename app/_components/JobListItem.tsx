@@ -101,6 +101,7 @@ export function JobListItem({ job }: { job: Job }) {
         dateTime={postedIso}
         className="shrink-0 self-start text-xs text-foreground/50"
       >
+        {job.postedDateKnown ? null : "Added "}
         {relativeTime(job.postedDate)}
       </time>
 
