@@ -5,12 +5,15 @@
  *   npm run uk-companies -- websites [--limit 300] [--dry] # website, careers page, hiring system
  *   npm run uk-companies -- registry [--dry]                 # check against Companies House
  *   npm run uk-companies -- sponsors                       # licensed sponsor register
+ *   npm run uk-companies -- load [--dry]                    # licensed sponsors, onto the waiting list
+ *   npm run uk-companies -- waiting [--limit 100] [--dry]   # find their careers pages (run registry first)
  *   npm run uk-companies -- website <slug> <url> [careers url]  # set by hand, for sites that block us
  *   npm run uk-companies -- status
  */
 import "dotenv/config";
 import { prisma } from "../lib/db";
 import { findOnReed, findWebsites, markSponsors, saveFound } from "../lib/companies/uk";
+import { checkCandidates, loadSponsorCandidates } from "../lib/companies/candidates";
 import { checkRegistry } from "../lib/companies/registry";
 import { COUNTIES } from "../lib/uk/counties";
 
@@ -28,6 +31,12 @@ async function main() {
     }
     case "websites":
       console.log(await findWebsites(number("--limit", 300), { save: !dry, log: console.log }));
+      break;
+    case "load":
+      console.log(await loadSponsorCandidates({ save: !dry }));
+      break;
+    case "waiting":
+      console.log(await checkCandidates(number("--limit", 100), { save: !dry }));
       break;
     case "website": {
       const [, slug, site, careers] = args;
@@ -56,6 +65,8 @@ async function main() {
         prisma.company.groupBy({ by: ["hiringPlatform"], where: { ...uk, hiringPlatform: { not: null } }, _count: true }),
         prisma.companyLocation.groupBy({ by: ["county"], _count: true }),
       ]);
+      const waiting = await prisma.employerCandidate.groupBy({ by: ["outcome"], where: { priority: { gte: 0 } }, _count: true });
+      console.log("Sponsor waiting list:", Object.fromEntries(waiting.map((w) => [w.outcome ?? "to check", w._count])));
       console.log({ companies, checked, website, careers, registered });
       console.table(platforms.sort((a, b) => b._count - a._count).map((p) => ({ system: p.hiringPlatform, companies: p._count })));
       const have = new Map(counties.map((c) => [c.county, c._count]));
@@ -63,7 +74,7 @@ async function main() {
       break;
     }
     default:
-      console.error("Use: find | websites | website | registry | sponsors | status");
+      console.error("Use: find | load | websites | waiting | website | registry | sponsors | status");
       process.exitCode = 1;
   }
 }

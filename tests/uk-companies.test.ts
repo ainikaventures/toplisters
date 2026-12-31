@@ -5,6 +5,8 @@ import { careersLinks, detectPlatform, guessDomains, isCompanySite, robotsAllows
 import { COUNTIES, countyByCode } from "../lib/uk/counties";
 import { industryBySlug, industryFromSic } from "../lib/companies/industries";
 import { numbersOnSite, pickRegistered, searchableKeys } from "../lib/companies/registry-match";
+import { displayName, isTheirSite, namesOf, priorityOf, shorterAddresses, sponsorCandidates } from "../lib/companies/candidate-rules";
+import { cityJobsPath } from "../lib/locations";
 import { hasPublicPage } from "../lib/jobs/visible";
 
 test("company names: only legal endings are dropped", () => {
@@ -85,7 +87,7 @@ test("registration numbers on a website", () => {
   assert.deepEqual(numbersOnSite("Call us on 01234567 today"), []);
 });
 
-const reg = (name: string, number: string, status = "Active") => ({ name, number, status, town: "EXETER", sic: [] });
+const reg = (name: string, number: string, status = "Active") => ({ name, number, status, town: "EXETER", sic: [], accounts: "FULL" });
 const near = () => true;
 const employer = (name: string) => ({ name, companyNames: [name], siteNumbers: [] });
 
@@ -121,4 +123,38 @@ test("closed jobs keep a page, except Adzuna's and unapproved posts", () => {
   assert.equal(hasPublicPage({ ...job, source: "adzuna" }), false);
   assert.equal(hasPublicPage({ ...job, source: "adzuna", isActive: true }), true);
   assert.equal(hasPublicPage({ ...job, moderationStatus: "pending" }), false);
+});
+
+test("sponsor register: only employers with licences for ordinary jobs wait to be checked", () => {
+  const row = (name: string, route = "Skilled Worker") => ({ name, route, rating: "A" as const, town: "Leeds" });
+  const found = sponsorCandidates([row("ACME CARE LTD"), row("Acme Care Limited", "Creative Worker"), row("St Mary Church", "Religious Worker"), row("Best Recruitment Ltd"), row("eFinancialCareers Ltd"), row("Foo Ltd T/A Bright Homes")]);
+  assert.deepEqual(found.map((c) => [c.key, c.legalName, c.routes.length]), [["acme care", "ACME CARE LTD", 2], ["bright homes", "Foo Ltd", 1]]);
+  assert.deepEqual(namesOf("Foo Ltd trading as Bar"), { legal: "Foo Ltd", trading: "Bar" });
+});
+
+test("sponsor register: who is checked first, and who is left alone", () => {
+  const active = (accounts: string) => ({ status: "Active", accounts });
+  const order = [priorityOf("A", active("FULL"), "social-care"), priorityOf("Leeds NHS Trust", null, null), priorityOf("A", active("GROUP"), "retail"), priorityOf("A", active("TOTAL EXEMPTION FULL"), "construction"), priorityOf("A", active("MICRO ENTITY"), "retail")];
+  assert.deepEqual(order, [...order].sort((a, b) => b - a));
+  assert.ok(order[4] >= 0);
+  assert.equal(priorityOf("Unknown Ltd", null, null), -1);
+  assert.equal(priorityOf("A", { status: "Liquidation", accounts: "FULL" }, null), -1);
+  assert.equal(priorityOf("A", active("FULL"), "recruitment-and-staffing"), -1);
+});
+
+test("sponsor register: another company's website is refused, and names read well", () => {
+  assert.equal(isTheirSite({ companyNumber: "01234567" }, "https://acme.co.uk", ["07654321"]), false);
+  assert.equal(isTheirSite({ companyNumber: "01234567" }, "https://acme.co.uk", ["01234567"]), true);
+  assert.equal(isTheirSite({ companyNumber: "01234567" }, "https://www.acme.ie", []), false);
+  assert.deepEqual(shorterAddresses("Close Brothers Group plc"), ["closebrothers.co.uk", "closebrothers.com"]);
+  assert.deepEqual(shorterAddresses("Acme Homes Ltd"), []);
+  assert.equal(displayName("MCDONALD CARE LIMITED", ["Home | McDonald Care"]), "McDonald Care");
+  assert.equal(displayName("SMITH AND SONS LTD", ["Smith & Sons - builders"]), "Smith & Sons");
+  assert.equal(displayName("JCB HOUSE OF CARE LTD", []), "JCB House of Care");
+});
+
+test("a job's city links to that city's jobs only when we know both", () => {
+  assert.equal(cityJobsPath("St Albans", "GB"), "/jobs/gb/st-albans");
+  assert.equal(cityJobsPath(null, "GB"), null);
+  assert.equal(cityJobsPath("London", "ZZ"), null);
 });

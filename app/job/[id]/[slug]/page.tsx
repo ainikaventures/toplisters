@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { slugify } from "@/lib/slug";
 import { locationLabel, salaryLabel, relativeTime } from "@/lib/format";
+import { CityLink } from "@/app/_components/CityLink";
 import { LocationBadge } from "@/app/_components/LocationBadge";
 import { hasPublicPage } from "@/lib/jobs/visible";
 import { companyKey } from "@/lib/companies/names";
@@ -22,7 +23,7 @@ import { AdSlot } from "@/components/ads/AdSlot";
 import { BreadcrumbJsonLd } from "@/components/schema/BreadcrumbJsonLd";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/seo/Breadcrumbs";
 import { pageOpenGraph } from "@/lib/seo/og";
-import { cityToSlug, countryToSlug } from "@/lib/locations";
+import { cityJobsPath, countryToSlug } from "@/lib/locations";
 import { countryName, hasCategory } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -197,10 +198,11 @@ export default async function JobDetailPage({
       name: countryName(job.countryCode),
       href: `/jobs/${countrySlug}`,
     });
-    if (job.city) {
+    const cityPath = cityJobsPath(job.city, job.countryCode);
+    if (job.city && cityPath) {
       trail.push({
         name: job.city,
-        href: `/jobs/${countrySlug}/${cityToSlug(job.city)}`,
+        href: cityPath,
       });
     }
   }
@@ -234,7 +236,7 @@ export default async function JobDetailPage({
           ) : (
             <span className="font-medium text-foreground">{job.companyName}</span>
           )}
-          {job.city ? <span>{job.city}</span> : null}
+          {job.city ? <CityLink city={job.city} countryCode={job.countryCode} /> : null}
           <LocationBadge countryCode={job.countryCode} />
           {salary ? <span>{salary}</span> : null}
           <span>Posted {relativeTime(job.postedDate)}</span>

@@ -8,6 +8,8 @@ export interface Registered {
   status: string;
   town: string;
   sic: string[];
+  /** Kind of accounts filed, which shows roughly how large it is. */
+  accounts: string;
 }
 
 /** One line of the file. Columns are fixed: see the header row. */
@@ -20,6 +22,7 @@ export function parseRegistered(line: string): Registered | null {
     status: c[11],
     town: c[6].trim(),
     sic: c.slice(26, 30).map((s) => s.match(/^\d{5}/)?.[0] ?? "").filter(Boolean),
+    accounts: c[19],
   };
 }
 

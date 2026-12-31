@@ -67,3 +67,9 @@ export function countryToSlug(iso2: string): string {
 export function cityToSlug(city: string): string {
   return slugify(city);
 }
+
+/** The page listing every job in a city, or null when we can't address it. */
+export function cityJobsPath(city: string | null, countryCode: string): string | null {
+  const slug = city ? cityToSlug(city) : "";
+  return slug && /^[A-Z]{2}$/.test(countryCode) && countryCode !== "ZZ" ? `/jobs/${countryToSlug(countryCode)}/${slug}` : null;
+}

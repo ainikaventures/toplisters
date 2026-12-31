@@ -11,6 +11,8 @@ export type VisaSponsorFilter = "offered" | "conditional" | "not_offered" | "unk
 export interface JobFilters {
   q: string | null;
   country: string | null;
+  /** Every spelling of one city (city pages). */
+  cities?: string[] | null;
   category: string | null;
   /** Jobs at companies in this industry (slug, lib/companies/industries.ts). */
   industry: string | null;
@@ -21,6 +23,8 @@ export interface JobFilters {
   salaryMax: number | null;
   visaSponsor: VisaSponsorFilter | null;
 }
+
+export type JobSort = "newest" | "pay" | "company";
 
 /** "Offered" needs the advert's own sentence; a licence alone never counts. */
 function visaWhere(v: VisaSponsorFilter): Prisma.JobWhereInput {
@@ -64,6 +68,7 @@ export interface JobListResult {
 function buildPrismaWhere(filters: JobFilters): Prisma.JobWhereInput {
   const where: Prisma.JobWhereInput = { isActive: true };
   if (filters.country) where.countryCode = filters.country;
+  if (filters.cities) where.city = { in: filters.cities };
   if (filters.category) where.category = filters.category;
   if (filters.workMode) where.workMode = filters.workMode;
   if (filters.jobType) where.jobType = filters.jobType;
@@ -82,6 +87,8 @@ function buildSqlAndClauses(filters: JobFilters): Prisma.Sql {
   const clauses: Prisma.Sql[] = [];
   if (filters.country)
     clauses.push(Prisma.sql`country_code = ${filters.country}`);
+  if (filters.cities)
+    clauses.push(Prisma.sql`city = ANY(${filters.cities})`);
   if (filters.category)
     clauses.push(Prisma.sql`category = ${filters.category}`);
   if (filters.industry)
@@ -109,20 +116,29 @@ function buildSqlAndClauses(filters: JobFilters): Prisma.Sql {
   return Prisma.sql` AND ${Prisma.join(clauses, " AND ")}`;
 }
 
+/** Jobs that don't state their pay come last when sorting by pay. */
+const ORDER: Record<JobSort, Prisma.JobOrderByWithRelationInput[]> = {
+  newest: [{ isFeatured: "desc" }, { postedDate: "desc" }],
+  pay: [{ salaryAnnualUsdMax: { sort: "desc", nulls: "last" } }, { postedDate: "desc" }, { id: "asc" }],
+  company: [{ companyName: "asc" }, { postedDate: "desc" }, { id: "asc" }],
+};
+const ORDER_SQL: Record<Exclude<JobSort, "newest">, Prisma.Sql> = {
+  pay: Prisma.sql`pay_annual_usd_max DESC NULLS LAST, posted_date DESC, id`,
+  company: Prisma.sql`company_name, posted_date DESC, id`,
+};
+
 /** Listing without a search term: Prisma findMany ordered by featured + recency. */
 async function fetchRanked(
   filters: JobFilters,
   page: number,
+  sort: JobSort,
 ): Promise<JobListResult> {
   const where = buildPrismaWhere(filters);
   const [total, jobs] = await Promise.all([
     prisma.job.count({ where }),
     prisma.job.findMany({
       where,
-      orderBy: [
-        { isFeatured: "desc" },
-        { postedDate: "desc" },
-      ],
+      orderBy: ORDER[sort],
       take: PAGE_SIZE,
       skip: (page - 1) * PAGE_SIZE,
     }),
@@ -134,6 +150,7 @@ async function fetchRanked(
 async function fetchSql(
   filters: JobFilters,
   page: number,
+  sort: JobSort,
 ): Promise<JobListResult> {
   const q = filters.q ?? "";
   const filterSql = buildSqlAndClauses(filters);
@@ -156,9 +173,7 @@ async function fetchSql(
       ${match}
       ${filterSql}
     ORDER BY
-      ${rank}
-      is_featured DESC,
-      posted_date DESC
+      ${sort === "newest" ? Prisma.sql`${rank} is_featured DESC, posted_date DESC` : ORDER_SQL[sort]}
     LIMIT ${PAGE_SIZE}
     OFFSET ${(page - 1) * PAGE_SIZE}
   `;
@@ -177,8 +192,9 @@ async function fetchSql(
 export async function fetchJobs(
   filters: JobFilters,
   page: number,
+  sort: JobSort = "newest",
 ): Promise<JobListResult> {
-  return filters.q || filters.industry ? fetchSql(filters, page) : fetchRanked(filters, page);
+  return filters.q || filters.industry ? fetchSql(filters, page, sort) : fetchRanked(filters, page, sort);
 }
 
 export interface JobsFacets {
@@ -212,6 +228,7 @@ export async function fetchFacets(filters: JobFilters): Promise<JobsFacets> {
   // Common base: every filter EXCEPT country and category. Each facet
   // query then layers on the OTHER dimension's filter as appropriate.
   const base: Prisma.JobWhereInput = { isActive: true };
+  if (filters.cities) base.city = { in: filters.cities };
   if (filters.workMode) base.workMode = filters.workMode;
   if (filters.jobType) base.jobType = filters.jobType;
   if (filters.collarType) base.collarType = filters.collarType;

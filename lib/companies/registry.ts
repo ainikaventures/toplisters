@@ -11,6 +11,7 @@ import { createInterface } from "node:readline";
 import { createInflateRaw } from "node:zlib";
 import { prisma } from "@/lib/db";
 import { loadUkPlaces } from "@/lib/uk/places";
+import { priorityOf } from "./candidate-rules";
 import { industryFromSic } from "./industries";
 import { companyKey } from "./names";
 import { parseRegistered, pickRegistered, searchableKeys, type Registered } from "./registry-match";
@@ -48,7 +49,10 @@ export async function checkRegistry({ save = true, files = Infinity } = {}) {
     where: { ukEmployer: true },
     select: { id: true, name: true, companyNames: true, siteNumbers: true, companyNumber: true, locations: { select: { county: true } } },
   });
-  const byKey = new Set(employers.flatMap(searchableKeys));
+  const waiting = (await prisma.employerCandidate.findMany({ select: { key: true, name: true, legalName: true, town: true } })).map((c) => ({
+    ...c, companyNames: [], siteNumbers: [], name: c.legalName, shownAs: c.name,
+  }));
+  const byKey = new Set([...employers, ...waiting].flatMap(searchableKeys));
   const numbers = new Set(employers.flatMap((e) => [...e.siteNumbers, ...(e.companyNumber ? [e.companyNumber] : [])]));
   const foundNumber = new Map<string, Registered>();
   const foundKey = new Map<string, Registered[]>();
@@ -75,16 +79,19 @@ export async function checkRegistry({ save = true, files = Infinity } = {}) {
   // A short file would wrongly mark companies as not found.
   if (files === Infinity && read < 3_000_000) throw new Error(`Companies House file looks incomplete: ${read} companies`);
 
-  const stats = { employers: employers.length, read, confirmed: 0, byNumber: 0, notActive: 0 };
+  const stats = { employers: employers.length, read, confirmed: 0, byNumber: 0, notActive: 0, waiting: 0, waitingToCheck: 0 };
   const now = new Date();
   const places = await loadUkPlaces();
+  const countyOf = (town: string) => places.named(town)?.county.slug;
+  const named = (e: Parameters<typeof searchableKeys>[0]) =>
+    [...new Map(searchableKeys(e).flatMap((k) => foundKey.get(k) ?? []).map((r) => [r.number, r])).values()];
   for (const e of employers) {
     const byNumber = e.siteNumbers.flatMap((n) => foundNumber.get(n) ?? []);
-    const byName = searchableKeys(e).flatMap((k) => foundKey.get(k) ?? []);
-    const r = pickRegistered(e, byNumber, [...new Map(byName.map((x) => [x.number, x])).values()], (town) => {
-      const county = places.named(town)?.county.slug;
+    // Once confirmed, a company stays confirmed when its name alone is unclear.
+    const r = pickRegistered(e, byNumber, named(e), (town) => {
+      const county = countyOf(town);
       return county != null && e.locations.some((l) => l.county === county);
-    });
+    }) ?? (e.companyNumber ? foundNumber.get(e.companyNumber) ?? null : null);
     if (r) {
       stats.confirmed++;
       if (byNumber.includes(r)) stats.byNumber++;
@@ -103,5 +110,24 @@ export async function checkRegistry({ save = true, files = Infinity } = {}) {
       },
     });
   }
+
+  // Waiting employers, from the sponsor register.
+  const rows = waiting.map((c) => {
+    const r = pickRegistered(c, [], named(c), (town) => c.town !== null && countyOf(c.town) !== undefined && countyOf(town) === countyOf(c.town));
+    const industry = r ? industryFromSic(r.sic)?.slug ?? null : null;
+    return { key: c.key, number: r?.number ?? null, name: r?.name ?? null, status: r?.status ?? null, sic: (r?.sic ?? []).join(","), industry, priority: priorityOf(c.legalName, r, industry) };
+  });
+  stats.waiting = rows.length;
+  stats.waitingToCheck = rows.filter((r) => r.priority >= 0).length;
+  if (save)
+    for (let i = 0; i < rows.length; i += 5000) {
+      const part = rows.slice(i, i + 5000);
+      await prisma.$executeRaw`
+        UPDATE employer_candidates e SET company_number = v.number, registered_name = v.name, registered_status = v.status,
+          sic_codes = string_to_array(v.sic, ','), industry = v.industry, priority = v.priority
+        FROM unnest(${part.map((r) => r.key)}::text[], ${part.map((r) => r.number)}::text[], ${part.map((r) => r.name)}::text[], ${part.map((r) => r.status)}::text[],
+          ${part.map((r) => r.sic)}::text[], ${part.map((r) => r.industry)}::text[], ${part.map((r) => r.priority)}::int[]) AS v(key, number, name, status, sic, industry, priority)
+        WHERE e.key = v.key`;
+    }
   return stats;
 }

@@ -1,9 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { cityToSlug } from "@/lib/locations";
-import type { Job } from "@/lib/generated/prisma/client";
 
-const MIN_JOBS_FOR_PAGE = 5; // Spec line 167
+/** Cities with fewer jobs keep a page, but search engines are told to skip it. */
+export const MIN_JOBS_FOR_PAGE = 5; // Spec line 167
 
 export interface SiblingCity {
   name: string;
@@ -18,7 +18,7 @@ export interface SiblingCity {
  */
 export async function fetchSiblingCities(
   countryCode: string,
-  excludeCity: string,
+  exclude: string[],
   limit = 12,
 ): Promise<SiblingCity[]> {
   const groups = await prisma.job.groupBy({
@@ -31,7 +31,7 @@ export async function fetchSiblingCities(
   return groups
     .filter(
       (g) =>
-        g.city && g.city !== excludeCity && g._count._all >= MIN_JOBS_FOR_PAGE,
+        g.city && !exclude.includes(g.city) && g._count._all >= MIN_JOBS_FOR_PAGE,
     )
     .slice(0, limit)
     .map((g) => ({
@@ -53,50 +53,33 @@ export interface LocationStats {
 export interface LocationPageData {
   countryCode: string;
   city: string;
-  jobs: Job[];
+  /** Every spelling that shares this page. */
+  cities: string[];
   stats: LocationStats;
 }
 
 /**
- * Resolve a (countryCode, citySlug) pair to a canonical city display name
- * by slugifying every city we have on file in that country and matching.
- * Returns null when no DB row matches the slug.
- *
- * Cheap on Phase-1 scale (~50 cities total) and naturally caps the
- * available landing pages to "places we actually have jobs in" without
- * needing a separate sitemap-of-cities table.
+ * The city names in this country that share a URL slug, most used first, or an
+ * empty list. Closed jobs count, so a link from an old job still works.
  */
-export async function resolveCity(countryCode: string, citySlug: string): Promise<string | null> {
-  const cities = await prisma.job.findMany({
-    where: { countryCode, isActive: true, city: { not: null } },
-    select: { city: true },
-    distinct: ["city"],
+export async function resolveCity(countryCode: string, citySlug: string): Promise<string[]> {
+  const cities = await prisma.job.groupBy({
+    by: ["city"],
+    where: { countryCode, city: { not: null } },
+    _count: { _all: true },
+    orderBy: { _count: { city: "desc" } },
   });
-
-  for (const row of cities) {
-    if (row.city && cityToSlug(row.city) === citySlug.toLowerCase()) {
-      return row.city;
-    }
-  }
-  return null;
+  return cities.flatMap(({ city }) => (city && cityToSlug(city) === citySlug.toLowerCase() ? [city] : []));
 }
 
 export async function fetchLocationPageData(
   countryCode: string,
-  city: string,
-): Promise<LocationPageData | null> {
-  const where = { countryCode, city, isActive: true };
+  cities: string[],
+): Promise<LocationPageData> {
+  const where = { countryCode, city: { in: cities }, isActive: true };
 
-  const [total, jobs, categoryGroups, companyGroups, salaryAgg] = await Promise.all([
+  const [total, categoryGroups, companyGroups, salaryAgg] = await Promise.all([
     prisma.job.count({ where }),
-    prisma.job.findMany({
-      where,
-      orderBy: [
-        { isFeatured: "desc" },
-        { postedDate: "desc" },
-      ],
-      take: 24,
-    }),
     prisma.job.groupBy({
       by: ["category"],
       where,
@@ -118,12 +101,10 @@ export async function fetchLocationPageData(
     }),
   ]);
 
-  if (total < MIN_JOBS_FOR_PAGE) return null;
-
   return {
     countryCode,
-    city,
-    jobs,
+    city: cities[0],
+    cities,
     stats: {
       totalJobs: total,
       topCategories: categoryGroups.map((g) => ({ name: g.category, count: g._count._all })),

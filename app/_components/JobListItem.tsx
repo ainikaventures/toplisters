@@ -9,6 +9,7 @@ import {
   excerpt,
 } from "@/lib/format";
 import { slugify } from "@/lib/slug";
+import { CityLink } from "./CityLink";
 import { LocationBadge } from "./LocationBadge";
 import { VisaLabels } from "./VisaLabels";
 
@@ -59,12 +60,14 @@ export function JobListItem({ job }: { job: Job }) {
           </Link>
         </h3>
 
-        <p className="mt-0.5 truncate text-sm text-foreground/70">
-          <span className="font-medium text-foreground/80">{job.companyName}</span>
+        {/* A long company name is shortened before the city is. */}
+        <p className="mt-0.5 flex min-w-0 text-sm text-foreground/70">
+          <span className="truncate font-medium text-foreground/80">{job.companyName}</span>
           {job.city ? (
             <>
               <span className="mx-1.5 text-foreground/30">·</span>
-              {job.city}
+              {/* Above the card's own link, so the city can be clicked. */}
+              <CityLink city={job.city} countryCode={job.countryCode} className="relative z-10 max-w-[60%] shrink-0 truncate" />
             </>
           ) : null}
         </p>
