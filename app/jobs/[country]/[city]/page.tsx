@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
 import Link from "next/link";
 import { JobListItem } from "@/app/_components/JobListItem";
 import { cityToSlug, countryToSlug, resolveCountrySlug } from "@/lib/locations";
 import { countryName } from "@/lib/format";
+import { JobsFilters } from "@/app/jobs/_components/JobsFilters";
+import { Pagination } from "@/app/jobs/_components/Pagination";
+import { fetchFacets, fetchJobs, PAGE_SIZE } from "@/app/jobs/_data/query";
+import { readListParams, type ListParams } from "@/app/jobs/_data/params";
 import {
+  MIN_JOBS_FOR_PAGE,
   fetchLocationPageData,
   fetchSiblingCities,
   resolveCity,
@@ -25,17 +31,17 @@ interface PageParams {
   city: string;
 }
 
-async function load(params: PageParams) {
-  const iso = resolveCountrySlug(params.country);
+const load = cache(async (countrySlug: string, citySlug: string) => {
+  const iso = resolveCountrySlug(countrySlug);
   if (!iso) return { redirect404: true } as const;
 
-  const canonicalCity = await resolveCity(iso, params.city);
-  if (!canonicalCity) return { redirect404: true } as const;
+  const cities = await resolveCity(iso, citySlug);
+  if (cities.length === 0) return { redirect404: true } as const;
 
   const canonicalCountrySlug = countryToSlug(iso);
-  const canonicalCitySlug = cityToSlug(canonicalCity);
+  const canonicalCitySlug = cityToSlug(cities[0]);
   const isCanonical =
-    params.country === canonicalCountrySlug && params.city === canonicalCitySlug;
+    countrySlug === canonicalCountrySlug && citySlug === canonicalCitySlug;
 
   if (!isCanonical) {
     return {
@@ -43,18 +49,17 @@ async function load(params: PageParams) {
     };
   }
 
-  const data = await fetchLocationPageData(iso, canonicalCity);
-  if (!data) return { redirect404: true } as const;
-
+  const data = await fetchLocationPageData(iso, cities);
   return { data, canonicalCountrySlug, canonicalCitySlug } as const;
-}
+});
 
 export async function generateMetadata({
   params,
 }: {
   params: Promise<PageParams>;
 }): Promise<Metadata> {
-  const result = await load(await params);
+  const { country: countrySlug, city: citySlug } = await params;
+  const result = await load(countrySlug, citySlug);
   if ("redirect404" in result || "redirectTo" in result) {
     return { title: "Jobs in this location" };
   }
@@ -68,6 +73,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    ...(data.stats.totalJobs < MIN_JOBS_FOR_PAGE ? { robots: { index: false } } : {}),
     alternates: { canonical: url },
     openGraph: pageOpenGraph({ title, description, url }),
   };
@@ -75,17 +81,28 @@ export async function generateMetadata({
 
 export default async function LocationPage({
   params,
+  searchParams,
 }: {
   params: Promise<PageParams>;
+  searchParams: Promise<ListParams>;
 }) {
-  const result = await load(await params);
+  const { country: countrySlug, city: citySlug } = await params;
+  const result = await load(countrySlug, citySlug);
 
   if ("redirectTo" in result && result.redirectTo) redirect(result.redirectTo);
   if ("redirect404" in result) notFound();
 
   const { data } = result;
   const country = countryName(data.countryCode);
-  const siblingCities = await fetchSiblingCities(data.countryCode, data.city);
+  const basePath = `/jobs/${result.canonicalCountrySlug}/${result.canonicalCitySlug}`;
+  const list = readListParams(await searchParams);
+  const { page, sort } = list;
+  const filters = { ...list.filters, country: data.countryCode, cities: data.cities };
+  const [siblingCities, { jobs, total }, facets] = await Promise.all([
+    fetchSiblingCities(data.countryCode, data.cities),
+    fetchJobs(filters, page, sort),
+    fetchFacets(filters),
+  ]);
 
   const breadcrumbs = [
     { name: "Home", url: `${SITE_URL}/` },
@@ -96,8 +113,8 @@ export default async function LocationPage({
       url: `${SITE_URL}/jobs/${result.canonicalCountrySlug}/${result.canonicalCitySlug}`,
     },
   ];
-  const listItems = data.jobs.map((job, i) => ({
-    position: i + 1,
+  const listItems = jobs.map((job, i) => ({
+    position: (page - 1) * PAGE_SIZE + i + 1,
     url: `${SITE_URL}/job/${job.id}/${slugify(job.title)}`,
     name: job.title,
   }));
@@ -127,10 +144,7 @@ export default async function LocationPage({
         </h1>
         <p className="max-w-2xl text-sm text-foreground/70">
           {data.stats.totalJobs.toLocaleString()} active{" "}
-          {data.stats.totalJobs === 1 ? "role" : "roles"} in {data.city} across{" "}
-          {data.stats.topCompanies.length} hiring{" "}
-          {data.stats.topCompanies.length === 1 ? "company" : "companies"}, refreshed
-          daily from public job boards.
+          {data.stats.totalJobs === 1 ? "role" : "roles"} in {data.city}, refreshed daily.
         </p>
       </header>
 
@@ -175,18 +189,38 @@ export default async function LocationPage({
         </StatCard>
       </section>
 
-      <section>
-        <h2 className="mb-4 text-sm font-medium uppercase tracking-wider text-foreground/60">
-          Open roles
-        </h2>
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {data.jobs.map((job) => (
-            <li key={job.id} className="min-w-0">
-              <JobListItem job={job} />
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
+        <aside className="lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
+          <JobsFilters filters={filters} facets={facets} sort={sort} basePath={basePath} />
+        </aside>
+        <section className="flex flex-col gap-6">
+          <h2 className="text-sm font-medium uppercase tracking-wider text-foreground/60">
+            {total.toLocaleString()} {total === 1 ? "job" : "jobs"}
+            {total === data.stats.totalJobs ? "" : " match"}
+          </h2>
+          {jobs.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-foreground/15 px-8 py-12 text-center text-sm text-foreground/60">
+              {data.stats.totalJobs === 0
+                ? `We don't list any open jobs in ${data.city} right now.`
+                : "No jobs match. Try clearing some filters."}
+            </p>
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {jobs.map((job) => (
+                <li key={job.id} className="min-w-0">
+                  <JobListItem job={job} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <Pagination
+            page={page}
+            totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))}
+            searchParams={list.cleanParams}
+            basePath={basePath}
+          />
+        </section>
+      </div>
 
       {siblingCities.length > 0 ? (
         <section className="mt-12 border-t border-foreground/10 pt-8">

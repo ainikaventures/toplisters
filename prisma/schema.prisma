@@ -259,6 +259,29 @@ model StoredLogo {
 // their locations, logo, categories and open-role count). Rebuilt daily by
 // `npm run rebuild-companies`. `companyNames` holds the raw name variants that
 // grouped into this company, so the profile page can query their jobs.
+/// Employers on an official list, waiting for a careers page to be found
+/// (lib/companies/candidates.ts). Never shown on the site.
+model EmployerCandidate {
+  key              String    @id // companyKey(name)
+  name             String
+  legalName        String    @map("legal_name")
+  town             String?
+  routes           String[]  @default([])
+  companyNumber    String?   @map("company_number")
+  registeredName   String?   @map("registered_name")
+  registeredStatus String?   @map("registered_status")
+  sicCodes         String[]  @default([]) @map("sic_codes")
+  industry         String?
+  priority         Int? // null = not yet compared with Companies House
+  website          String?
+  outcome          String? // listed, no_careers, no_website, not_theirs
+  websiteCheckedAt DateTime? @map("website_checked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([websiteCheckedAt, priority(sort: Desc)])
+  @@map("employer_candidates")
+}
+
 model Company {
   id             String    @id @default(cuid())
   slug           String    @unique

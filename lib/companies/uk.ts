@@ -8,6 +8,7 @@ import { saveAtsSource } from "@/lib/sources/ats-registry";
 import { buildSponsorIndex, matchEmployer } from "@/lib/sponsors/match";
 import { fetchRegisterRows } from "@/lib/sponsors/register";
 import { loadUkPlaces, postcodePoints } from "@/lib/uk/places";
+import { namesOf } from "./candidate-rules";
 import { companyKey, isAgencyName } from "./names";
 import { companySlugs, saveLocations, type FoundLocation } from "./store";
 import { findWebsite } from "./website";
@@ -132,7 +133,10 @@ export async function findWebsites(limit: number, { save = true, log = console.l
 /** Mark companies on the Home Office register of licensed sponsors. Only exact
  *  name matches count; a similar name could be another company. */
 export async function markSponsors() {
-  const index = buildSponsorIndex(await fetchRegisterRows());
+  const index = buildSponsorIndex(
+    // "Acme Ltd T/A Bright Homes" is listed under both names.
+    (await fetchRegisterRows()).flatMap((r) => [...new Set(Object.values(namesOf(r.name)))].map((name) => ({ ...r, name }))),
+  );
   const companies = await prisma.company.findMany({ where: { ukEmployer: true }, select: { id: true, name: true, licensedSponsor: true } });
   let licensed = 0;
   for (const c of companies) {

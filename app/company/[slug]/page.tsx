@@ -258,7 +258,7 @@ export default async function CompanyPage({
 
         {byNation.size > 0 ? (
           <section aria-labelledby="uk-locations" className="mb-8">
-            <h2 id="uk-locations" className="text-lg font-semibold">Where they hire in the UK</h2>
+            <h2 id="uk-locations" className="text-lg font-semibold">UK locations</h2>
             {[...byNation].map(([nation, counties]) => (
               <div key={nation} className="mt-3">
                 <h3 className="text-sm font-medium text-foreground/80">{NATIONS[nation as Nation]}</h3>

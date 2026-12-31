@@ -16,6 +16,7 @@ import {
 import { findOnReed, findWebsites, markSponsors, saveFound } from "@/lib/companies/uk";
 import { importCompanyJobs } from "@/lib/companies/jobs";
 import { loadReplaced, replaceCopies } from "./replaced";
+import { checkCandidates, loadSponsorCandidates } from "@/lib/companies/candidates";
 import { checkRegistry } from "@/lib/companies/registry";
 import { rebuildCompanies, type CompanyRebuildStats } from "@/lib/companies/rebuild";
 
@@ -91,7 +92,10 @@ export function createMaintenanceWorker(): Worker<unknown, MaintenanceJobResult>
           return { uk: await checkRegistry() };
         }
         case "find-company-websites": {
-          return { uk: await findWebsites(400) };
+          // Employers we already show come first; the rest of the batch goes to
+          // those waiting on the sponsor register.
+          const shown = await findWebsites(400);
+          return { uk: { ...shown, ...(await checkCandidates(400 - shown.checked)) } };
         }
         case "send-digests": {
           // Per-subscriber digest emails. Internally throttled so a
@@ -119,7 +123,8 @@ export function createMaintenanceWorker(): Worker<unknown, MaintenanceJobResult>
           // wrote, so this must run after.
           const sponsors = await runSponsorRefresh();
           const visaPathways = await recomputeVisaPathways();
-          return { sponsors, visaPathways };
+          const uk = await loadSponsorCandidates();
+          return { sponsors, visaPathways, uk };
         }
         default:
           return { noop: true };

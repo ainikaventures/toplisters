@@ -3,6 +3,7 @@
  * it. A site is accepted only if the site itself names the company and shows it
  * is in the UK; otherwise the result is null and the profile shows no website.
  */
+import { promises as dns } from "node:dns";
 import type { AtsPlatform } from "@/lib/sources/ats-registry";
 import { companyKey } from "./names";
 import { numbersOnSite } from "./registry-match";
@@ -27,6 +28,9 @@ const UK_FORMS = /\bUK\b|\b0(1|2|3|8)\d{2,3}[ )]|\b[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{
 
 const titleOf = (page: Page) => words(page.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "");
 
+const siteNameOf = (page: Page) => page.html.match(/<meta[^>]+property=["']og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] ?? "";
+const rawTitles = (page: Page) => [siteNameOf(page), page.html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? ""].map((t) => unescapeHtml(t).trim()).filter(Boolean);
+
 /** Does this home page belong to this company? */
 export function isCompanySite(page: Page, name: string, hinted = false): boolean {
   const key = companyKey(name);
@@ -39,7 +43,7 @@ export function isCompanySite(page: Page, name: string, hinted = false): boolean
   const title = titleOf(page);
   // A holding page is often titled with its own address.
   if (title === words(host) || title === words(host.replace(/^www\./, ""))) return false;
-  const siteName = words(page.html.match(/<meta[^>]+property=["']og:site_name["'][^>]*content=["']([^"']+)/i)?.[1] ?? "");
+  const siteName = words(siteNameOf(page));
   // "Allistoncare" and "Alliston Care" are one name, if it is long enough to be distinctive.
   const joined = key.replace(/ /g, "");
   const named = has(title, key) || has(siteName, key) || (joined.length >= 8 && title.replace(/ /g, "").startsWith(joined));
@@ -243,24 +247,47 @@ async function guessCareersPage(home: string): Promise<string | null> {
   return null;
 }
 
+/** Most guessed addresses don't exist. Asking first saves waiting for each. */
+async function exists(host: string): Promise<boolean> {
+  try {
+    return (await dns.resolve4(host)).length > 0;
+  } catch (error) {
+    // Only a clear "no such address" rules it out.
+    return !["ENOTFOUND", "ENODATA"].includes((error as NodeJS.ErrnoException).code ?? "");
+  }
+}
+
 export interface WebsiteResult {
   website: string;
   careersUrl: string | null;
   platform: Platform | null;
   /** Companies House numbers the site gives. */
   numbers: string[];
+  /** How the site writes its own name. */
+  titles: string[];
 }
 
-/** `hint` is a domain a job source gave us for this company. */
-export async function findWebsite(name: string, hint?: string | null): Promise<WebsiteResult | null> {
+/** `hint` is a domain (or several) likely to be this company's, such as one a
+ *  job source gave us. */
+export async function findWebsite(name: string, hint?: string | string[] | null): Promise<WebsiteResult | null> {
   let home: Page | null = null;
-  for (const domain of [...new Set([...(hint ? [hint] : []), ...guessDomains(name)])]) {
-    const page = (await readPage(`https://${domain}/`)) ?? (await readPage(`https://www.${domain.replace(/^www\./, "")}/`));
+  const hints = hint ? [hint].flat() : [];
+  const guesses = guessDomains(name);
+  const found = await Promise.all(
+    [...new Set([...hints, ...guesses])].map(async (domain) => {
+      const hosts = [...new Set([domain, `www.${domain.replace(/^www\./, "")}`])];
+      const real = await Promise.all(hosts.map(exists));
+      return { domain, hosts: hosts.filter((_, i) => real[i]) };
+    }),
+  );
+  for (const { domain, hosts } of found) {
+    let page: Page | "blocked" | null = null;
+    for (const host of hosts) page ??= await readPage(`https://${host}/`);
     // This may well be their real site, so don't settle for a less likely
     // address: those are often parked, or copies made to mislead.
     if (page === "blocked") return null;
     if (!page) continue;
-    if (isCompanySite(page, name, domain === hint)) {
+    if (isCompanySite(page, name, hints.includes(domain))) {
       home = page;
       break;
     }
@@ -271,7 +298,7 @@ export async function findWebsite(name: string, hint?: string | null): Promise<W
   }
   if (!home) return null;
 
-  const result: WebsiteResult = { website: new URL(home.url).origin, careersUrl: null, platform: detectPlatform(home.html), numbers: numbersOnSite(visibleText(home.html)) };
+  const result: WebsiteResult = { website: new URL(home.url).origin, careersUrl: null, platform: detectPlatform(home.html), numbers: numbersOnSite(visibleText(home.html)), titles: rawTitles(home) };
   if (result.numbers.length === 0) {
     const legal = legalLink(home);
     const page = legal ? await readPage(legal) : null;
