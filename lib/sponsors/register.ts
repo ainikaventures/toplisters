@@ -8,6 +8,8 @@ import type { SponsorRow, SponsorRating } from "./match";
  * publication page rather than hardcoding it. ~142k rows.
  */
 
+export type RegisterRow = SponsorRow & { town: string | null };
+
 const PAGE_URL =
   "https://www.gov.uk/government/publications/register-of-licensed-sponsors-workers";
 const USER_AGENT = "Toplisters/1.0 (+https://toplisters.xyz)";
@@ -24,7 +26,7 @@ export async function resolveCsvUrl(): Promise<string> {
   return m[0];
 }
 
-export async function fetchRegisterRows(): Promise<SponsorRow[]> {
+export async function fetchRegisterRows(): Promise<RegisterRow[]> {
   const url = await resolveCsvUrl();
   const res = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
   if (!res.ok) throw new Error(`register CSV returned ${res.status}`);
@@ -64,7 +66,7 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-export function parseRegisterCsv(text: string): SponsorRow[] {
+export function parseRegisterCsv(text: string): RegisterRow[] {
   const records = parseCsv(text);
   if (records.length < 2) return [];
   const header = records[0].map((h) => h.trim().toLowerCase());
@@ -73,7 +75,8 @@ export function parseRegisterCsv(text: string): SponsorRow[] {
   const ratingIdx = header.findIndex((h) => h.includes("rating") || h.includes("type"));
   if (nameIdx < 0) throw new Error("register CSV missing an Organisation Name column");
 
-  const rows: SponsorRow[] = [];
+  const townIdx = header.findIndex((h) => h.includes("town"));
+  const rows: RegisterRow[] = [];
   for (let i = 1; i < records.length; i++) {
     const r = records[i];
     const name = (r[nameIdx] ?? "").trim();
@@ -82,7 +85,7 @@ export function parseRegisterCsv(text: string): SponsorRow[] {
     const ratingText = ratingIdx >= 0 ? (r[ratingIdx] ?? "") : "";
     const rm = ratingText.match(/\(([AB])\s*rating\)/i);
     const rating: SponsorRating = rm ? (rm[1].toUpperCase() as "A" | "B") : null;
-    rows.push({ name, route, rating });
+    rows.push({ name, route, rating, town: (townIdx >= 0 && r[townIdx]?.trim()) || null });
   }
   return rows;
 }

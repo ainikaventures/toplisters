@@ -1,0 +1,145 @@
+import { slugify } from "@/lib/slug";
+
+/**
+ * Every county and council area in the UK. England uses the ceremonial counties
+ * people search by, so councils such as Leeds sit under West Yorkshire. Scotland,
+ * Wales and Northern Ireland use their council areas. The codes are GeoNames
+ * admin1.admin2, as stored on `cities`.
+ */
+export type Nation = "england" | "scotland" | "wales" | "northern-ireland";
+
+export const NATIONS: Record<Nation, string> = {
+  england: "England",
+  scotland: "Scotland",
+  wales: "Wales",
+  "northern-ireland": "Northern Ireland",
+};
+
+export interface County {
+  slug: string;
+  name: string;
+  nation: Nation;
+}
+
+const DATA: [Nation, string, string][] = [
+  ["england", "Bedfordshire", "ENG.I1 ENG.Z5 ENG.Z6"],
+  ["england", "Berkshire", "ENG.B3 ENG.K7 ENG.M1 ENG.P4 ENG.P9 ENG.Q2"],
+  ["england", "Bristol", "ENG.B7"],
+  ["england", "Buckinghamshire", "ENG.B9 ENG.I6"],
+  ["england", "Cambridgeshire", "ENG.C3 ENG.K3"],
+  ["england", "Cheshire", "ENG.E9 ENG.P2 ENG.Z7 ENG.Z8"],
+  ["england", "Cornwall", "ENG.C6 ENG.Z9"],
+  ["england", "County Durham", "ENG.D1 ENG.D8 ENG.F5 ENG.N3"],
+  ["england", "Cumbria", "ENG.C9"],
+  ["england", "Derbyshire", "ENG.D2 ENG.D3"],
+  ["england", "Devon", "ENG.D4 ENG.K4 ENG.O4"],
+  ["england", "Dorset", "ENG.AA ENG.D6"],
+  ["england", "East Riding of Yorkshire", "ENG.E1 ENG.G6"],
+  ["england", "East Sussex", "ENG.B6 ENG.E2"],
+  ["england", "Essex", "ENG.E4 ENG.M5 ENG.O3"],
+  ["england", "Gloucestershire", "ENG.E6 ENG.M6"],
+  ["england", "Greater London", "ENG.GLA"],
+  ["england", "Greater Manchester", "ENG.B1 ENG.C1 ENG.I2 ENG.K1 ENG.L2 ENG.L5 ENG.N2 ENG.O1 ENG.O6 ENG.P7"],
+  ["england", "Hampshire", "ENG.F2 ENG.K6 ENG.M4"],
+  ["england", "Herefordshire", "ENG.F7"],
+  ["england", "Hertfordshire", "ENG.F8"],
+  ["england", "Isle of Wight", "ENG.G2"],
+  ["england", "Kent", "ENG.G5 ENG.I3"],
+  ["england", "Lancashire", "ENG.A8 ENG.A9 ENG.H2"],
+  ["england", "Leicestershire", "ENG.H4 ENG.H5"],
+  ["england", "Lincolnshire", "ENG.H7 ENG.J2 ENG.J3"],
+  ["england", "Merseyside", "ENG.G9 ENG.H8 ENG.L8 ENG.N1 ENG.Q1"],
+  ["england", "Norfolk", "ENG.I9"],
+  ["england", "North Yorkshire", "ENG.I5 ENG.J7 ENG.K9 ENG.Q5"],
+  ["england", "Northamptonshire", "ENG.NNH ENG.WNH"],
+  ["england", "Northumberland", "ENG.J6"],
+  ["england", "Nottinghamshire", "ENG.J8 ENG.J9"],
+  ["england", "Oxfordshire", "ENG.K2"],
+  ["england", "Rutland", "ENG.L4"],
+  ["england", "Shropshire", "ENG.L6 ENG.O2"],
+  ["england", "Somerset", "ENG.A4 ENG.J4 ENG.M3"],
+  ["england", "South Yorkshire", "ENG.A3 ENG.D5 ENG.L3 ENG.L9"],
+  ["england", "Staffordshire", "ENG.M9 ENG.N4"],
+  ["england", "Suffolk", "ENG.N5"],
+  ["england", "Surrey", "ENG.N7"],
+  ["england", "Tyne and Wear", "ENG.E5 ENG.I7 ENG.J5 ENG.M7 ENG.N6"],
+  ["england", "Warwickshire", "ENG.P3"],
+  ["england", "West Midlands", "ENG.A7 ENG.C7 ENG.D7 ENG.L7 ENG.M2 ENG.O8 ENG.Q3"],
+  ["england", "West Sussex", "ENG.P6"],
+  ["england", "West Yorkshire", "ENG.B4 ENG.C2 ENG.G8 ENG.H3 ENG.O7"],
+  ["england", "Wiltshire", "ENG.N9 ENG.P8"],
+  ["england", "Worcestershire", "ENG.Q4"],
+  ["scotland", "Aberdeen", "SCT.T5"],
+  ["scotland", "Aberdeenshire", "SCT.T6"],
+  ["scotland", "Angus", "SCT.T7"],
+  ["scotland", "Argyll and Bute", "SCT.T8"],
+  ["scotland", "Clackmannanshire", "SCT.U1"],
+  ["scotland", "Dumfries and Galloway", "SCT.U2"],
+  ["scotland", "Dundee", "SCT.U3"],
+  ["scotland", "East Ayrshire", "SCT.U4"],
+  ["scotland", "East Dunbartonshire", "SCT.U5"],
+  ["scotland", "East Lothian", "SCT.U6"],
+  ["scotland", "East Renfrewshire", "SCT.U7"],
+  ["scotland", "Edinburgh", "SCT.U8"],
+  ["scotland", "Falkirk", "SCT.U9"],
+  ["scotland", "Fife", "SCT.V1"],
+  ["scotland", "Glasgow", "SCT.V2"],
+  ["scotland", "Highland", "SCT.V3"],
+  ["scotland", "Inverclyde", "SCT.V4"],
+  ["scotland", "Midlothian", "SCT.V5"],
+  ["scotland", "Moray", "SCT.V6"],
+  ["scotland", "Na h-Eileanan Siar (Western Isles)", "SCT.W8"],
+  ["scotland", "North Ayrshire", "SCT.V7"],
+  ["scotland", "North Lanarkshire", "SCT.V8"],
+  ["scotland", "Orkney Islands", "SCT.V9"],
+  ["scotland", "Perth and Kinross", "SCT.W1"],
+  ["scotland", "Renfrewshire", "SCT.W2"],
+  ["scotland", "Scottish Borders", "SCT.T9"],
+  ["scotland", "Shetland Islands", "SCT.W3"],
+  ["scotland", "South Ayrshire", "SCT.W4"],
+  ["scotland", "South Lanarkshire", "SCT.W5"],
+  ["scotland", "Stirling", "SCT.W6"],
+  ["scotland", "West Dunbartonshire", "SCT.W7"],
+  ["scotland", "West Lothian", "SCT.W9"],
+  ["wales", "Blaenau Gwent", "WLS.X2"],
+  ["wales", "Bridgend", "WLS.X3"],
+  ["wales", "Caerphilly", "WLS.X4"],
+  ["wales", "Cardiff", "WLS.X5"],
+  ["wales", "Carmarthenshire", "WLS.X7"],
+  ["wales", "Ceredigion", "WLS.X6"],
+  ["wales", "Conwy", "WLS.X8"],
+  ["wales", "Denbighshire", "WLS.X9"],
+  ["wales", "Flintshire", "WLS.Y1"],
+  ["wales", "Gwynedd", "WLS.Y2"],
+  ["wales", "Isle of Anglesey", "WLS.X1"],
+  ["wales", "Merthyr Tydfil", "WLS.Y3"],
+  ["wales", "Monmouthshire", "WLS.Y4"],
+  ["wales", "Neath Port Talbot", "WLS.Y5"],
+  ["wales", "Newport", "WLS.Y6"],
+  ["wales", "Pembrokeshire", "WLS.Y7"],
+  ["wales", "Powys", "WLS.Y8"],
+  ["wales", "Rhondda Cynon Taf", "WLS.Y9"],
+  ["wales", "Swansea", "WLS.Z1"],
+  ["wales", "Torfaen", "WLS.Z2"],
+  ["wales", "Vale of Glamorgan", "WLS.Z3"],
+  ["wales", "Wrexham", "WLS.Z4"],
+  ["northern-ireland", "Antrim and Newtownabbey", "NIR.N09000001"],
+  ["northern-ireland", "Ards and North Down", "NIR.N09000011"],
+  ["northern-ireland", "Armagh City, Banbridge and Craigavon", "NIR.N09000002"],
+  ["northern-ireland", "Belfast", "NIR.N09000003"],
+  ["northern-ireland", "Causeway Coast and Glens", "NIR.N09000004"],
+  ["northern-ireland", "Derry City and Strabane", "NIR.N09000005"],
+  ["northern-ireland", "Fermanagh and Omagh", "NIR.N09000006"],
+  ["northern-ireland", "Lisburn and Castlereagh", "NIR.N09000007"],
+  ["northern-ireland", "Mid Ulster", "NIR.N09000009"],
+  ["northern-ireland", "Mid and East Antrim", "NIR.N09000008"],
+  ["northern-ireland", "Newry, Mourne and Down", "NIR.N09000010"],
+];
+
+export const COUNTIES: County[] = DATA.map(([nation, name]) => ({ slug: slugify(name), name, nation }));
+
+const BY_SLUG = new Map(COUNTIES.map((c) => [c.slug, c]));
+const BY_CODE = new Map(DATA.flatMap(([, , codes], i) => codes.split(" ").map((code) => [code, COUNTIES[i]] as const)));
+
+export const countyBySlug = (slug: string | null | undefined) => (slug ? BY_SLUG.get(slug) ?? null : null);
+export const countyByCode = (admin1: string | null, admin2: string | null) => BY_CODE.get(`${admin1}.${admin2}`) ?? null;

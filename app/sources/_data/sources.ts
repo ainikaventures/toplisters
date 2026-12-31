@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { sources as registeredSources } from "@/lib/sources";
+import { companySite, sources as registeredSources } from "@/lib/sources";
 import { intervalFor } from "@/lib/jobs/scheduler";
 
 export type Health = "fresh" | "stale" | "silent";
@@ -49,7 +49,7 @@ export async function fetchSourceRows(): Promise<SourceRow[]> {
   }
 
   const now = Date.now();
-  const rows: SourceRow[] = registeredSources.map((src) => {
+  const rows: SourceRow[] = [...registeredSources, companySite].map((src) => {
     const stats = byName.get(src.name);
     const jobCount = stats?.count ?? 0;
     const lastSeenAt = stats?.lastSeen ?? null;

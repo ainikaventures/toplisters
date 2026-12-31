@@ -5,22 +5,35 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { InitialsAvatar } from "@/app/jobs/_components/InitialsAvatar";
+import { LISTED_EMPLOYER } from "@/lib/companies/industries";
 import { pageOpenGraph } from "@/lib/seo/og";
+import { COUNTIES, countyBySlug, NATIONS, type Nation } from "@/lib/uk/counties";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 48;
 
-export const metadata: Metadata = {
-  title: "Companies hiring",
-  description:
-    "Browse companies hiring across the world on Toplisters — their locations, logos, and live openings, with direct apply links where we have them.",
-  alternates: { canonical: "/companies" },
-  openGraph: pageOpenGraph({
-    title: "Companies hiring — Toplisters",
-    description: "Browse employers, their locations, and live openings.",
-    url: "/companies",
-  }),
-};
+interface Params {
+  q?: string;
+  page?: string;
+  nation?: string;
+  county?: string;
+  world?: string;
+}
+
+function placeOf(params: Params) {
+  const county = countyBySlug(params.county);
+  const nation = !county && params.nation && params.nation in NATIONS ? (params.nation as Nation) : null;
+  return { county, nation, name: county?.name ?? (nation ? NATIONS[nation] : "the UK") };
+}
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Params> }): Promise<Metadata> {
+  const params = await searchParams;
+  const { county, nation, name } = placeOf(params);
+  const title = `Companies hiring in ${name}`;
+  const description = `Employers hiring in ${name}: where they are, their careers pages and their open jobs.`;
+  const url = county ? `/companies?county=${county.slug}` : nation ? `/companies?nation=${nation}` : "/companies";
+  return { title, description, alternates: { canonical: url }, openGraph: pageOpenGraph({ title, description, url }) };
+}
 
 function flagEmoji(cc: string): string {
   if (cc.length !== 2) return "";
@@ -30,18 +43,25 @@ function flagEmoji(cc: string): string {
 export default async function CompaniesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string }>;
+  searchParams: Promise<Params>;
 }) {
   const params = await searchParams;
   const q = params.q?.trim() || null;
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
 
-  const where: Prisma.CompanyWhereInput = q
-    ? { name: { contains: q, mode: "insensitive" } }
-    : {};
+  const world = params.world === "1";
+  const { county, nation, name: placeName } = placeOf(params);
+  const at = county ? { county: county.slug } : nation ? { nation } : null;
+  const where: Prisma.CompanyWhereInput = {
+    ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
+    ...(world ? {} : LISTED_EMPLOYER),
+    ...(at && !world ? { locations: { some: at } } : {}),
+  };
+  const pageHref = (n: number) =>
+    `/companies?${new URLSearchParams({
+      ...(q ? { q } : {}), ...(world ? { world: "1" } : county ? { county: county.slug } : nation ? { nation } : {}), page: String(n),
+    })}`;
 
-  // Degrade to an empty directory if the companies table isn't migrated yet,
-  // rather than 500-ing the page.
   const [companies, total] = await Promise.all([
     prisma.company.findMany({
       where,
@@ -50,7 +70,7 @@ export default async function CompaniesPage({
       take: PAGE_SIZE,
     }),
     prisma.company.count({ where }),
-  ]).catch(() => [[], 0] as const);
+  ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -58,26 +78,64 @@ export default async function CompaniesPage({
       <SiteHeader />
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-10">
         <header className="mb-6">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Companies hiring</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            {world ? "Companies hiring worldwide" : `Companies hiring in ${placeName}`}
+          </h1>
           <p className="mt-2 text-sm text-foreground/60">
-            {total.toLocaleString()} employers with live roles — locations, logos, and openings.
-            Direct apply links where we have them.
+            {total.toLocaleString("en-GB")} {total === 1 ? "employer" : "employers"}. Recruitment agencies are left out of the UK list.
           </p>
         </header>
 
-        <form method="get" action="/companies" className="mb-6 max-w-md">
+        <form method="get" action="/companies" className="mb-6 flex max-w-3xl flex-col gap-2 sm:flex-row">
           <input
             type="search"
             name="q"
             defaultValue={q ?? ""}
-            placeholder="Search companies…"
+            placeholder="Company name"
+            aria-label="Company name"
             className="w-full rounded-md border border-foreground/15 bg-background px-3 py-2 text-sm outline-none focus:border-foreground/40"
           />
+          <select
+            name="county"
+            defaultValue={county?.slug ?? ""}
+            aria-label="County or area"
+            className="rounded-md border border-foreground/15 bg-background px-3 py-2 text-sm"
+          >
+            <option value="">All of the UK</option>
+            {(Object.keys(NATIONS) as Nation[]).map((n) => (
+              <optgroup key={n} label={NATIONS[n]}>
+                {COUNTIES.filter((c) => c.nation === n).map((c) => (
+                  <option key={c.slug} value={c.slug}>{c.name}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <button type="submit" className="rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background">
+            Search
+          </button>
         </form>
+        <nav aria-label="Area" className="mb-6 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {[
+            { href: "/companies", label: "All of the UK", on: !world && !at },
+            ...(Object.keys(NATIONS) as Nation[]).map((n) => ({
+              href: `/companies?nation=${n}`, label: NATIONS[n], on: !world && (nation === n || county?.nation === n),
+            })),
+            { href: "/companies?world=1", label: "Worldwide", on: world },
+          ].map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              aria-current={l.on ? "page" : undefined}
+              className={l.on ? "font-semibold underline underline-offset-4" : "text-foreground/70 hover:text-foreground"}
+            >
+              {l.label}
+            </Link>
+          ))}
+        </nav>
 
         {companies.length === 0 ? (
           <p className="rounded-xl border border-dashed border-foreground/15 p-8 text-center text-sm text-foreground/50">
-            {q ? `No companies match “${q}”.` : "The directory is being built — check back soon."}
+            {q ? `No companies match “${q}”.` : "We don't have any companies here yet."}
           </p>
         ) : (
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -98,8 +156,8 @@ export default async function CompaniesPage({
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{c.name}</div>
                     <div className="mt-0.5 flex items-center gap-2 text-xs text-foreground/55">
-                      <span>{c.jobCount} {c.jobCount === 1 ? "role" : "roles"}</span>
-                      {c.countryCodes.length > 0 ? (
+                      <span>{c.jobCount === 0 ? "No jobs listed yet" : `${c.jobCount} ${c.jobCount === 1 ? "job" : "jobs"}`}</span>
+                      {world && c.countryCodes.length > 0 ? (
                         <span className="truncate" aria-hidden>
                           {c.countryCodes.slice(0, 4).map(flagEmoji).join(" ")}
                         </span>
@@ -117,7 +175,7 @@ export default async function CompaniesPage({
           <nav className="mt-8 flex items-center justify-center gap-3 text-sm">
             {page > 1 ? (
               <Link
-                href={`/companies?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page - 1) })}`}
+                href={pageHref(page - 1)}
                 className="rounded-md border border-foreground/15 px-3 py-1.5 hover:border-foreground/40"
               >
                 ← Prev
@@ -126,7 +184,7 @@ export default async function CompaniesPage({
             <span className="text-foreground/50">Page {page} of {totalPages}</span>
             {page < totalPages ? (
               <Link
-                href={`/companies?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page + 1) })}`}
+                href={pageHref(page + 1)}
                 className="rounded-md border border-foreground/15 px-3 py-1.5 hover:border-foreground/40"
               >
                 Next →

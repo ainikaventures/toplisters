@@ -5,7 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { countryName } from "@/lib/format";
 import { filterCurrency } from "@/lib/salary";
 import { track } from "@/lib/analytics/track";
-import type { JobFilters, JobsFacets } from "../_data/query";
+import type { JobFilters, JobsFacets, JobSort } from "../_data/query";
 
 const WORK_MODES = ["remote", "hybrid", "onsite", "unknown"] as const;
 const JOB_TYPES = ["full_time", "part_time", "contract", "temp", "internship"] as const;
@@ -38,16 +38,22 @@ const HUMAN: Record<string, string> = {
 export function JobsFilters({
   filters,
   facets,
+  sort,
+  basePath = "/jobs",
 }: {
   filters: JobFilters;
   facets: JobsFacets;
+  sort: JobSort;
+  /** A city page: the place is fixed by the address. */
+  basePath?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const formRef = useRef<HTMLFormElement>(null);
   // Mobile-only collapse. On lg+ the form is always rendered (CSS forces it).
   const [mobileOpen, setMobileOpen] = useState(false);
-  const activeCount = countActive(filters);
+  const fixedPlace = basePath !== "/jobs";
+  const activeCount = countActive(filters, fixedPlace);
   const salaryCurrency = filterCurrency(filters.country);
 
   function commit(form: HTMLFormElement) {
@@ -117,10 +123,11 @@ export function JobsFilters({
     <form
       ref={formRef}
       method="get"
-      action="/jobs"
+      action={basePath}
       onSubmit={handleSubmit}
       className={`${mobileOpen ? "flex" : "hidden"} flex-col gap-5 text-sm lg:flex`}
     >
+      {filters.industry ? <input type="hidden" name="industry" value={filters.industry} /> : null}
       <FilterField label="Search">
         <input
           type="search"
@@ -132,19 +139,34 @@ export function JobsFilters({
         />
       </FilterField>
 
-      <FilterField label="Country">
-        <SelectField
-          name="country"
-          value={filters.country}
+      <FilterField label="Sort by">
+        <select
+          name="sort"
+          defaultValue={sort === "newest" ? "" : sort}
           onChange={handleSelectChange}
+          className="w-full rounded-md border border-foreground/15 bg-background px-3 py-2 text-sm outline-none focus:border-foreground/40"
         >
-          {facets.countries.map((c) => (
-            <option key={c.value} value={c.value}>
-              {countryName(c.value)} ({c.count})
-            </option>
-          ))}
-        </SelectField>
+          <option value="">{filters.q ? "Best match" : "Newest first"}</option>
+          <option value="pay">Highest pay first</option>
+          <option value="company">Company, A to Z</option>
+        </select>
       </FilterField>
+
+      {fixedPlace ? null : (
+        <FilterField label="Country">
+          <SelectField
+            name="country"
+            value={filters.country}
+            onChange={handleSelectChange}
+          >
+            {facets.countries.map((c) => (
+              <option key={c.value} value={c.value}>
+                {countryName(c.value)} ({c.count})
+              </option>
+            ))}
+          </SelectField>
+        </FilterField>
+      )}
 
       <FilterField label="Category">
         <SelectField
@@ -243,7 +265,7 @@ export function JobsFilters({
           Apply
         </button>
         <a
-          href="/jobs"
+          href={basePath}
           className="rounded-md border border-foreground/15 px-3 py-2 text-sm font-medium hover:border-foreground/40"
         >
           Reset
@@ -254,10 +276,10 @@ export function JobsFilters({
   );
 }
 
-function countActive(filters: JobFilters): number {
+function countActive(filters: JobFilters, fixedPlace: boolean): number {
   let n = 0;
   for (const [key, value] of Object.entries(filters)) {
-    if (key === "page") continue;
+    if (fixedPlace && (key === "country" || key === "cities")) continue;
     if (value !== null && value !== "") n++;
   }
   return n;

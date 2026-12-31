@@ -13,7 +13,11 @@ export type VisaSponsorFilter = "offered" | "conditional" | "not_offered" | "unk
 export interface JobFilters {
   q: string | null;
   country: string | null;
+  /** Every spelling of one city (city pages). */
+  cities?: string[] | null;
   category: string | null;
+  /** Jobs at companies in this industry (slug, lib/companies/industries.ts). */
+  industry: string | null;
   workMode: $Enums.WorkMode | null;
   jobType: $Enums.JobType | null;
   collarType: $Enums.CollarType | null;
@@ -21,6 +25,8 @@ export interface JobFilters {
   salaryMax: number | null;
   visaSponsor: VisaSponsorFilter | null;
 }
+
+export type JobSort = "newest" | "pay" | "company";
 
 /** "Offered" needs the advert's own sentence; a licence alone never counts. */
 function visaWhere(v: VisaSponsorFilter): Prisma.JobWhereInput {
@@ -66,8 +72,12 @@ function listFilters(filters: JobFilters): Prisma.Sql {
     clauses.push(Prisma.sql`search_vector @@ plainto_tsquery('english', ${filters.q})`);
   if (filters.country)
     clauses.push(Prisma.sql`country_code = ${filters.country}`);
+  if (filters.cities)
+    clauses.push(Prisma.sql`city = ANY(${filters.cities})`);
   if (filters.category)
     clauses.push(Prisma.sql`category = ${filters.category}`);
+  if (filters.industry)
+    clauses.push(Prisma.sql`company_name = ANY(ARRAY(SELECT unnest(company_names) FROM companies WHERE industry = ${filters.industry}))`);
   if (filters.workMode)
     clauses.push(Prisma.sql`work_mode::text = ${filters.workMode}`);
   if (filters.jobType)
@@ -90,10 +100,22 @@ function listFilters(filters: JobFilters): Prisma.Sql {
   return Prisma.join(clauses, " AND ");
 }
 
+/** Jobs that don't state their pay come last when sorting by pay. */
+const ORDER: Record<Exclude<JobSort, "newest">, Prisma.Sql> = {
+  pay: Prisma.sql`pay_annual_usd_max DESC NULLS LAST, posted_date DESC, id`,
+  company: Prisma.sql`company_name, posted_date DESC, id`,
+};
+
+function orderBy(q: string | null, sort: JobSort): Prisma.Sql {
+  if (sort !== "newest") return ORDER[sort];
+  return q ? Prisma.sql`ts_rank(search_vector, plainto_tsquery('english', ${q})) DESC, ${NEWEST}` : NEWEST;
+}
+
 /** One card per repeated job; a search ranks by relevance, then recency. */
 export async function fetchJobs(
   filters: JobFilters,
   page: number,
+  sort: JobSort = "newest",
   options: { maxPerCompany?: number } = {},
 ): Promise<JobListResult> {
   const where = listFilters(filters);
@@ -101,9 +123,7 @@ export async function fetchJobs(
     countListed(where),
     listJobs({
       filters: where,
-      order: filters.q
-        ? Prisma.sql`ts_rank(search_vector, plainto_tsquery('english', ${filters.q})) DESC, ${NEWEST}`
-        : NEWEST,
+      order: orderBy(filters.q, sort),
       take: PAGE_SIZE,
       skip: (page - 1) * PAGE_SIZE,
       maxPerCompany: options.maxPerCompany,
@@ -143,6 +163,7 @@ export async function fetchFacets(filters: JobFilters): Promise<JobsFacets> {
   // Common base: every filter EXCEPT country and category. Each facet
   // query then layers on the OTHER dimension's filter as appropriate.
   const base: Prisma.JobWhereInput = { isActive: true };
+  if (filters.cities) base.city = { in: filters.cities };
   if (filters.workMode) base.workMode = filters.workMode;
   if (filters.jobType) base.jobType = filters.jobType;
   if (filters.collarType) base.collarType = filters.collarType;

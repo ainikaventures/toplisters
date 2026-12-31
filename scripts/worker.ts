@@ -15,6 +15,7 @@ import { registerSchedules } from "../lib/jobs/scheduler";
 import { enabledSources } from "../lib/sources";
 import { redis } from "../lib/jobs/queue";
 import { prisma } from "../lib/db";
+import { pendingMigrations } from "../lib/pending-migrations.mjs";
 
 async function shutdown(workers: Array<{ close: () => Promise<void> }>): Promise<void> {
   console.log("\n→ Draining workers…");
@@ -26,7 +27,21 @@ async function shutdown(workers: Array<{ close: () => Promise<void> }>): Promise
   console.log("✓ Shutdown complete");
 }
 
+/** The web container updates the database; wait for it instead of failing jobs. */
+async function waitForDatabase(): Promise<void> {
+  for (;;) {
+    const problem = await pendingMigrations((sql) => prisma.$queryRawUnsafe(sql)).then(
+      (pending) => pending.join(", "),
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    if (!problem) return;
+    console.log(`Waiting for the database to be updated: ${problem}`);
+    await new Promise((r) => setTimeout(r, 10_000));
+  }
+}
+
 async function main(): Promise<void> {
+  await waitForDatabase();
   const once = process.argv.includes("--once");
   const aggWorker = createAggregateWorker();
   const maintWorker = createMaintenanceWorker();

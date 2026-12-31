@@ -30,8 +30,11 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # Whole tree — the worker uses tsx to run TypeScript directly. Owned by the
-# unprivileged `node` user.
-COPY --from=build --chown=node:node /app .
+# unprivileged `node` user. node_modules comes first so that large layer is only
+# downloaded when dependencies change.
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node . .
+COPY --from=build --chown=node:node /app/lib/generated ./lib/generated
 
 USER node
 

@@ -9,6 +9,7 @@ import {
   excerpt,
 } from "@/lib/format";
 import { slugify } from "@/lib/slug";
+import { CityLink } from "./CityLink";
 import { LocationBadge } from "./LocationBadge";
 import { VisaLabels } from "./VisaLabels";
 
@@ -59,12 +60,14 @@ export function JobListItem({ job }: { job: ListedJob }) {
           </Link>
         </h3>
 
-        <p className="mt-0.5 truncate text-sm text-foreground/70">
-          <span className="font-medium text-foreground/80">{job.companyName}</span>
+        {/* A long company name is shortened before the city is. */}
+        <p className="mt-0.5 flex min-w-0 text-sm text-foreground/70">
+          <span className="truncate font-medium text-foreground/80">{job.companyName}</span>
           {job.city ? (
             <>
               <span className="mx-1.5 text-foreground/30">·</span>
-              {job.city}
+              {/* Above the card's own link, so the city can be clicked. */}
+              <CityLink city={job.city} countryCode={job.countryCode} className="relative z-10 max-w-[60%] shrink-0 truncate" />
             </>
           ) : null}
         </p>
@@ -76,6 +79,9 @@ export function JobListItem({ job }: { job: ListedJob }) {
         ) : null}
 
         <ul className="mt-2 flex flex-wrap items-center gap-1.5">
+          {job.isActive ? null : (
+            <li className="rounded-full border border-foreground/40 px-2 py-0.5 text-xs font-medium text-foreground">Closed</li>
+          )}
           <li>
             <LocationBadge countryCode={job.countryCode} />
           </li>
@@ -100,6 +106,7 @@ export function JobListItem({ job }: { job: ListedJob }) {
         dateTime={postedIso}
         className="shrink-0 self-start text-xs text-foreground/50"
       >
+        {job.postedDateKnown ? null : "Added "}
         {relativeTime(job.postedDate)}
       </time>
 

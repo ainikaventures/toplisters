@@ -1,23 +1,9 @@
 import { prisma } from "@/lib/db";
 import { Prisma, type Job } from "@/lib/generated/prisma/client";
-import { normalizeCompany } from "@/lib/companies/normalize";
+import { capPerCompany } from "@/lib/classify/repeats";
 import { loadListed, onePerGroup, type ListedJob } from "./repeats";
 
 export const NEWEST = Prisma.sql`is_featured DESC, posted_date DESC, id DESC`;
-
-/** Keep at most `max` per company; the overflow only fills otherwise empty slots. */
-export function capPerCompany<T extends { companyName: string }>(jobs: T[], max: number, take: number): T[] {
-  const used = new Map<string, number>();
-  const kept: T[] = [];
-  const extra: T[] = [];
-  for (const j of jobs) {
-    const key = normalizeCompany(j.companyName) || j.companyName;
-    const n = used.get(key) ?? 0;
-    used.set(key, n + 1);
-    (n < max ? kept : extra).push(j);
-  }
-  return [...kept, ...extra].slice(0, take);
-}
 
 /** One card per repeated job. `filters` uses bare column names of `jobs`. */
 export async function listJobs(args: {
@@ -40,7 +26,7 @@ export async function listJobs(args: {
 export async function countListed(filters: Prisma.Sql): Promise<number> {
   const rows = await prisma.$queryRaw<{ n: number }[]>`
     SELECT COUNT(*)::int AS n FROM (
-      SELECT DISTINCT COALESCE(group_id, id) FROM jobs WHERE ${filters}) g`;
+      SELECT DISTINCT COALESCE(group_id, id), is_active FROM jobs WHERE ${filters}) g`;
   return rows[0]?.n ?? 0;
 }
 

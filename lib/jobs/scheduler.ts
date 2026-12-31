@@ -16,6 +16,7 @@ const DEFAULT_INTERVAL_MIN: Record<string, number> = {
   the_muse: 90,
   findwork: 60,
   recruitmentrevolution: 180,
+  company_site: 24 * 60, // see import-company-jobs below
 };
 
 /**
@@ -114,6 +115,37 @@ export async function registerSchedules(): Promise<void> {
     { name: "rebuild-companies" },
   );
   summary.push({ id: "maintenance:rebuild-companies", everyMin: 24 * 60 });
+
+  // UK company profiles: new employers from every county each Sunday, and the
+  // next batch of company websites every three hours, away from other tasks.
+  await maintenanceQueue.upsertJobScheduler(
+    "maintenance:find-uk-companies",
+    { pattern: "0 1 * * 0" },
+    { name: "find-uk-companies" },
+  );
+  summary.push({ id: "maintenance:find-uk-companies", everyMin: 7 * 24 * 60 });
+  await maintenanceQueue.upsertJobScheduler(
+    "maintenance:find-company-websites",
+    { pattern: "50 1-22/3 * * *" },
+    { name: "find-company-websites" },
+  );
+  summary.push({ id: "maintenance:find-company-websites", everyMin: 3 * 60 });
+
+  // Jobs from employers' own sites: known feeds daily, then new companies.
+  await maintenanceQueue.upsertJobScheduler(
+    "maintenance:import-company-jobs",
+    { pattern: "20 */2 * * *" },
+    { name: "import-company-jobs" },
+  );
+  summary.push({ id: "maintenance:import-company-jobs", everyMin: 2 * 60 });
+
+  // Weekly check against Companies House (streams about 490 MB).
+  await maintenanceQueue.upsertJobScheduler(
+    "maintenance:check-companies-house",
+    { pattern: "0 2 * * 1" },
+    { name: "check-companies-house" },
+  );
+  summary.push({ id: "maintenance:check-companies-house", everyMin: 7 * 24 * 60 });
 
   // Daily UK Licensed-Sponsor refresh at 05:30 UTC — gov.uk republishes the
   // register on business mornings, so we pick it up after. Re-tags every

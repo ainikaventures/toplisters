@@ -33,6 +33,7 @@ const EMPTY_FILTERS: JobFilters = {
   q: null,
   country: null,
   category: null,
+  industry: null,
   workMode: null,
   jobType: null,
   collarType: null,
@@ -54,13 +55,13 @@ export default async function Home() {
 
   let country = detectedCountry;
   let result = country
-    ? await fetchJobs({ ...EMPTY_FILTERS, country }, 1, HOME)
-    : await fetchJobs(EMPTY_FILTERS, 1, HOME);
+    ? await fetchJobs({ ...EMPTY_FILTERS, country }, 1, "newest", HOME)
+    : await fetchJobs(EMPTY_FILTERS, 1, "newest", HOME);
 
   if (country && result.jobs.length === 0) {
     // Region detected but no live roles there yet — show the world instead.
     country = null;
-    result = await fetchJobs(EMPTY_FILTERS, 1, HOME);
+    result = await fetchJobs(EMPTY_FILTERS, 1, "newest", HOME);
   }
 
   const { jobs, total } = result;
