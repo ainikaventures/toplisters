@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { feedOn, isRecruiterSite, isTheirs, jobLinks, parseFeed, section, siteOwner, toJob, withFullText } from "../lib/companies/feeds";
+import { feedOn, isRecruiterSite, isTheirs, jobLinks, parseFeed, perTown, section, siteOwner, toJob, withFullText } from "../lib/companies/feeds";
 import { readLabelledJob, labelledPay, soundsLikeRecruiter, ukDate, ukTown } from "../lib/companies/job-page";
 import { careersLinks } from "../lib/companies/website";
 import { coveredCountries } from "../lib/jobs/replaced-rules";
@@ -159,4 +159,10 @@ test("labelled pay is kept only when it is plain", () => {
   assert.equal(labelledPay("£18,750 per annum (£30,385 FTE)"), null);
   assert.equal(labelledPay("£30,000"), null); // for what period?
   assert.equal(labelledPay("Competitive"), null);
+});
+
+test("a job open in several towns keeps every town", () => {
+  const both = ["Romford", "Ilford", "Ilford"].map((city) => toJob(parseFeed("workable", workable({ city, state: "England" }))[0], acme)!);
+  const ids = perTown(both).map((j) => j.sourceId);
+  assert.deepEqual(ids, ["c1:https://apply.workable.com/j/A1", "c1:https://apply.workable.com/j/A1#ilford-england-united-kingdom"]);
 });

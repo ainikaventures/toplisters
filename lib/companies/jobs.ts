@@ -2,7 +2,7 @@
 import { prisma } from "@/lib/db";
 import { importJobs } from "@/lib/sources/pipeline";
 import { loadUkPlaces, postcodePoints, type UkPlaces } from "@/lib/uk/places";
-import { COMPANY_SITE, readCompanyJobs, readJobPage, toJob, type Posting } from "./feeds";
+import { COMPANY_SITE, perTown, readCompanyJobs, readJobPage, toJob, type Posting } from "./feeds";
 import { LISTED_EMPLOYER } from "./industries";
 import { POSTCODE_IN_TEXT, ukTown } from "./job-page";
 import { isAgencyName } from "./names";
@@ -69,7 +69,7 @@ export async function importCompanyJobs(limit: number, { save = true, slug = und
       return;
     }
     if (result.postings.some((p) => p.labelled)) result.postings = await placed(result.postings, (places ??= await loadUkPlaces()));
-    const jobs = result.postings.flatMap((p) => toJob(p, c) ?? []);
+    const jobs = perTown(result.postings.flatMap((p) => toJob(p, c) ?? []));
     if (jobs.length > 0) stats.withJobs++;
     stats.jobs += jobs.length;
     log(`${c.name}: ${jobs.length} of ${result.postings.length} jobs from ${result.feed}`);

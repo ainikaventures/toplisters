@@ -6,6 +6,7 @@ import { extractJobPostings } from "@/lib/sources/jsonld/extract";
 import { normalizeJobPosting } from "@/lib/sources/jsonld/normalize";
 import type { NormalizedJob } from "@/lib/sources/types";
 import { htmlToPlainText } from "@/lib/sources/utils";
+import { slugify } from "@/lib/slug";
 import { readLabelledJob, soundsLikeRecruiter } from "./job-page";
 import { companyKey } from "./names";
 import { careersLinks, isMissing, readBody, readPage, visibleText, type Page } from "./website";
@@ -142,6 +143,18 @@ export function toJob({ url, node, workMode, labelled }: Posting, company: { id:
     // "onsite" is only a default there.
     workMode: workMode ?? (job.workMode === "remote" ? "remote" : "unknown"),
   };
+}
+
+/** A job open in several towns is listed once for each, all with one address.
+ *  Give each town its own record; the first keeps the plain address. */
+export function perTown(jobs: NormalizedJob[]): NormalizedJob[] {
+  const seen = new Set<string>();
+  return jobs.flatMap((job) => {
+    const id = seen.has(job.sourceId) ? `${job.sourceId.slice(0, 420)}#${slugify(job.locationText).slice(0, 78)}` : job.sourceId;
+    if (seen.has(id)) return [];
+    seen.add(id);
+    return [{ ...job, sourceId: id }];
+  });
 }
 
 export const COMPANY_SITE = "company_site";
