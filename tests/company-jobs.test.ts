@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { feedOn, isRecruiterSite, isTheirs, jobLinks, parseFeed, section, siteOwner, toJob } from "../lib/companies/feeds";
+import { feedOn, isRecruiterSite, isTheirs, jobLinks, parseFeed, section, siteOwner, toJob, withFullText } from "../lib/companies/feeds";
+import { readLabelledJob, labelledPay, soundsLikeRecruiter, ukDate, ukTown } from "../lib/companies/job-page";
 import { careersLinks } from "../lib/companies/website";
 import { coveredCountries } from "../lib/jobs/replaced-rules";
 import { hasPublicPage } from "../lib/jobs/visible";
@@ -90,4 +91,72 @@ test("on a job site shared by many employers, a job must name the company", () =
 test("sections of a site", () => {
   assert.equal(section("https://a.com/uk/en/job/16178/Lead-Engineer"), "a.com/uk/en/job");
   assert.equal(section("https://a.com/careers/our-values"), "a.com/careers");
+});
+
+const advert = (details: string, title = "Health Coach") => page(`<header><h1>${title}</h1></header><nav>Jobs</nav>${details}${text.repeat(2)}<h3>Similar jobs</h3><p>Chef</p>`, "https://www.acme.co.uk/careers/health-coach/");
+const labels = "<p><strong>Location:</strong> Leeds-based, hybrid</p><dl><dt>Salary</dt><dd>£30,880 per annum</dd></dl><p>Hours: Part-time, 20 hours per week</p><p>Closing date: Tuesday 5<sup>th</sup> January 2027</p>";
+
+test("an ordinary page is read as a job only from what it labels", () => {
+  const job = readLabelledJob(advert(labels))!;
+  assert.equal(job.title, "Health Coach");
+  assert.equal(job.location, "Leeds-based, hybrid");
+  assert.equal(job.employmentType, "part_time");
+  assert.equal(job.closes, "2027-01-05");
+  assert.equal(job.posted, null);
+  assert.match(job.description, /30,880/);
+  assert.doesNotMatch(job.description, /Chef|<nav/);
+  assert.equal(readLabelledJob(advert("<p>Location: Leeds</p>")), null); // nothing else says it is a job
+  assert.equal(readLabelledJob(advert(labels, "Our careers")), null);
+  assert.equal(readLabelledJob(advert("<p>Location: Leeds</p><p>Salary: £30,000</p>")), null); // hours not stated
+  assert.equal(readLabelledJob(advert(labels + "<p>Closing date: 6 Jan 2027</p><p>Closing date: 7 Jan 2027</p>")), null); // a list of jobs
+});
+
+test("a job without a posting date says so", () => {
+  const { description, employmentType } = readLabelledJob(advert(labels))!;
+  const posting = { url: "https://www.acme.co.uk/careers/health-coach/", node: { title: "Health Coach", description, employmentType, jobLocation: { address: { addressLocality: "Leeds", addressCountry: "GB" } } } };
+  assert.equal(toJob({ ...posting, labelled: { location: "Leeds" } }, acme)!.postedDateKnown, false);
+  assert.equal(toJob(posting, acme), null); // a feed without a date is still refused
+});
+
+test("British dates", () => {
+  assert.equal(ukDate("03/01/2027"), "2027-01-03");
+  assert.equal(ukDate("21st December 2026"), "2026-12-21");
+  assert.equal(ukDate("8 days ago"), null);
+  assert.equal(ukDate("31/02/2027"), null);
+});
+
+test("a location counts only when it names a UK town", () => {
+  const places = { named: (name: string) => (["Leeds", "York"].includes(name) ? { town: name } : null) };
+  assert.equal(ukTown("Leeds-based – hybrid", places), "Leeds");
+  assert.equal(ukTown("New York", places), null);
+  assert.equal(ukTown("York, Canada", places), null);
+  assert.equal(ukTown("Various", places), null);
+});
+
+test("adverts that mostly speak of a client are a recruiter's", () => {
+  assert.equal(soundsLikeRecruiter(["Our client is a leading bakery", "Join our team"]), true);
+  assert.equal(soundsLikeRecruiter(["Vida operates as an employment business"]), true);
+  assert.equal(soundsLikeRecruiter(["No recruitment agency calls, please. We build roads for our clients."]), false);
+  assert.equal(soundsLikeRecruiter(["Support our client at home in Cardiff"]), false); // a care company
+  assert.equal(soundsLikeRecruiter(["Join our team", "You will bake", "We bake", "We sell"]), false);
+});
+
+test("advert text split between fields is put together", () => {
+  assert.match(String(withFullText({ description: "Hello", qualifications: text, jobBenefits: "Pension" }).description), /Hello[\s\S]*bakery line[\s\S]*Pension/);
+  assert.equal(withFullText({ description: text, jobBenefits: "Pension" }).description, text);
+});
+
+test("a job site with the company's own name in its address is theirs", () => {
+  const blenheim = { name: "Blenheim Schools", website: "https://www.blenheimschools.com" };
+  assert.equal(isTheirs({ url: "https://blenheimschoolscareers.com/job?id=1", node: {} }, blenheim), true);
+  assert.equal(isTheirs({ url: "https://www.schooljobs.com/job?id=1", node: {} }, blenheim), false);
+});
+
+test("labelled pay is kept only when it is plain", () => {
+  assert.deepEqual(labelledPay("£14.87 per hour"), { minValue: 14.87, maxValue: 14.87, unitText: "hour" });
+  assert.deepEqual(labelledPay("£25,000 - £34,000 pa"), { minValue: 25000, maxValue: 34000, unitText: "year" });
+  assert.deepEqual(labelledPay("Up to £30k per annum"), { minValue: null, maxValue: 30000, unitText: "year" });
+  assert.equal(labelledPay("£18,750 per annum (£30,385 FTE)"), null);
+  assert.equal(labelledPay("£30,000"), null); // for what period?
+  assert.equal(labelledPay("Competitive"), null);
 });

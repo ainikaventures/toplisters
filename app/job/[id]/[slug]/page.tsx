@@ -218,7 +218,8 @@ export default async function JobDetailPage({
 
   return (
     <article className="mx-auto max-w-4xl px-6 py-10">
-      {job.isActive ? <JobJsonLd job={job} siteUrl={SITE_URL} /> : null}
+      {/* Google needs the real posting date. */}
+      {job.isActive && job.postedDateKnown ? <JobJsonLd job={job} siteUrl={SITE_URL} /> : null}
       <BreadcrumbJsonLd items={breadcrumbs} />
       <Breadcrumbs className="mb-6" items={trail} />
 
@@ -239,7 +240,7 @@ export default async function JobDetailPage({
           {job.city ? <CityLink city={job.city} countryCode={job.countryCode} /> : null}
           <LocationBadge countryCode={job.countryCode} />
           {salary ? <span>{salary}</span> : null}
-          <span>Posted {relativeTime(job.postedDate)}</span>
+          <span>{job.postedDateKnown ? "Posted" : "Added here"} {relativeTime(job.postedDate)}</span>
           {job.workMode !== "unknown" ? (
             <span className="rounded-full border border-foreground/15 px-2 py-0.5 text-xs uppercase tracking-wider">
               {job.workMode}
