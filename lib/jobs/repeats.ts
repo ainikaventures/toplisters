@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { Prisma, type Job } from "@/lib/generated/prisma/client";
+import { readable } from "@/lib/sources/utils";
 import { OWN_SOURCES } from "./replaced-rules";
 import { fingerprint, repeatKey, sameAdvert, type RepeatInput } from "@/lib/classify/repeats";
 
@@ -68,6 +69,6 @@ export async function loadListed(ids: string[]): Promise<ListedJob[]> {
   const byId = new Map(jobs.map((j) => [j.id, j]));
   return ids.flatMap((id) => {
     const j = byId.get(id);
-    return j ? [{ ...j, locationCount: byGroup.get(`${j.groupId} ${j.isActive}`) }] : [];
+    return j ? [{ ...readable(j), locationCount: byGroup.get(`${j.groupId} ${j.isActive}`) }] : [];
   });
 }

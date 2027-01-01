@@ -4,6 +4,7 @@ import type { Job } from "@/lib/generated/prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { slugify } from "@/lib/slug";
+import { readable } from "@/lib/sources/utils";
 import { countryName, hasCategory, jobTypeLabel, locationLabel, salaryLabel, relativeTime } from "@/lib/format";
 import { CityLink } from "@/app/_components/CityLink";
 import { LocationBadge } from "@/app/_components/LocationBadge";
@@ -38,7 +39,7 @@ interface PageParams {
 async function getJob(id: string) {
   try {
     const job = await prisma.job.findUnique({ where: { id } });
-    return job;
+    return job && readable(job);
   } catch (error) {
     // Next's own log line doesn't say which page failed.
     console.error(`[job page] ${id} failed to load:`, error);

@@ -112,8 +112,8 @@ async function main() {
     if (!apply) pending = [];
   }
   await flush();
-  // Without fresh statistics Postgres picks slow plans for the job lists.
-  if (apply) await prisma.$executeRaw`ANALYZE jobs`;
+  // Rewriting this many rows slows the job lists until Postgres has tidied up.
+  if (apply) await prisma.$executeRawUnsafe("VACUUM (ANALYZE) jobs");
 
   console.log(`Scanned ${scanned} active jobs`);
   console.log(`${apply ? "Updated" : "Would update"} ${changed} rows`);
