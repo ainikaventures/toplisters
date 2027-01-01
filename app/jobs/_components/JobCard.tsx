@@ -12,7 +12,7 @@ import { slugify } from "@/lib/slug";
  */
 export function JobCard({ job }: { job: Job }) {
   const salary = salaryLabel(job);
-  const location = shortLocation({ city: job.city, countryCode: job.countryCode });
+  const location = shortLocation(job);
 
   return (
     <Link

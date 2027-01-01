@@ -13,7 +13,7 @@ import {
 } from "@/lib/api/sources";
 import {
   locationLabel,
-  countryName,
+  jobCountry,
   salaryRangeText,
   charSnippet,
   normalizedSalaryUsd,
@@ -323,19 +323,19 @@ export async function GET(request: Request): Promise<NextResponse> {
       id: j.id,
       title: j.title,
       company: j.companyName,
-      location: locationLabel({ city: j.city, countryCode: j.countryCode }),
+      location: locationLabel(j),
       // Structured location so the commute gate / mapping is enforceable.
       location_structured: {
         city: j.city,
         region: j.region,
-        country: countryName(j.countryCode),
+        country: jobCountry(j),
         country_code: j.countryCode,
         lat: j.lat,
         lng: j.lng,
       },
       // Distance from the `near` origin (miles); null when `near` not given.
       distance_mi,
-      country: countryName(j.countryCode),
+      country: jobCountry(j),
       remote: j.workMode === "remote",
       // The toplisters post page — always present.
       url: `${SITE_URL}/job/${j.id}/${slugify(j.title)}`,

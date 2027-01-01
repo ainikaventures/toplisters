@@ -1,11 +1,11 @@
-import { countryName } from "@/lib/format";
+import { jobCountry } from "@/lib/format";
 import flags from "@/lib/flags.json";
 
 const FLAGS = new Set(flags);
 
 /** Where the job is: flag and country. Flags are served from /public/flags,
  *  because Windows shows flag emoji as two letters. */
-export function LocationBadge({ countryCode }: { countryCode: string }) {
+export function LocationBadge({ countryCode, locationText }: { countryCode: string; locationText: string }) {
   const code = countryCode.trim().toLowerCase();
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-foreground/15 bg-muted px-2 py-0.5 text-xs font-medium text-foreground/80">
@@ -22,7 +22,7 @@ export function LocationBadge({ countryCode }: { countryCode: string }) {
       ) : (
         <span aria-hidden>🌍</span>
       )}
-      {countryName(countryCode)}
+      {jobCountry({ countryCode, locationText })}
     </span>
   );
 }

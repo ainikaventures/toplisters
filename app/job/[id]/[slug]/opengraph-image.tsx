@@ -31,6 +31,7 @@ export default async function JobOgImage({
       companyLogoUrl: true,
       city: true,
       countryCode: true,
+      locationText: true,
       workMode: true,
       salaryMin: true,
       salaryMax: true,
@@ -52,7 +53,7 @@ export default async function JobOgImage({
         companyName={job.companyName}
         logo={logo}
         countryCode={job.countryCode}
-        location={locationLabel({ city: job.city, countryCode: job.countryCode })}
+        location={locationLabel(job)}
         salary={salaryLabel(job)}
         workMode={workModeLabel(job.workMode) || null}
       />

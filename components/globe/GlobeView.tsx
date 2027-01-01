@@ -30,7 +30,7 @@ const REGION_NAMES =
     : null;
 
 function countryLabel(code: string) {
-  if (code === "ZZ") return "Worldwide";
+  if (code === "ZZ") return "Worldwide or not stated";
   try {
     return REGION_NAMES?.of(code) ?? code;
   } catch {

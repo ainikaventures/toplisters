@@ -30,7 +30,7 @@ interface RemoteOKItem {
  * RemoteOK aggregates remote-friendly tech jobs and exposes a single JSON
  * endpoint with the entire current feed. The first array element is a legal
  * notice (skipped). All listings are remote, so `workMode` is always remote
- * and `locationText` defaults to "Remote — Worldwide" when the source omits
+ * and `locationText` defaults to "Remote" when the source omits
  * a region.
  *
  * Caveats baked in:
@@ -84,7 +84,7 @@ class RemoteOKSource implements JobSource {
         // as falsy on render so the UI falls back to InitialsAvatar — but
         // we normalise to null here so the column reflects the truth.
         companyLogoUrl: nonEmpty(item.company_logo) ?? nonEmpty(item.logo) ?? null,
-        locationText: (item.location ?? "Remote — Worldwide").trim(),
+        locationText: (item.location ?? "Remote").trim(),
         applyUrl: item.apply_url ?? item.url ?? `https://remoteok.com/remote-jobs/${sourceId}`,
         descriptionHtml: cleanHtml(html),
         descriptionText: htmlToPlainText(html),

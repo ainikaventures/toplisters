@@ -57,7 +57,7 @@ export default async function ModerationQueuePage() {
                   <h2 className="text-lg font-semibold">{job.title}</h2>
                   <p className="text-sm text-foreground/70">
                     {job.companyName} ·{" "}
-                    {locationLabel({ city: job.city, countryCode: job.countryCode })}
+                    {locationLabel(job)}
                     {salaryLabel(job) ? ` · ${salaryLabel(job)}` : ""} ·{" "}
                     Submitted {relativeTime(job.createdAt)} by{" "}
                     <a

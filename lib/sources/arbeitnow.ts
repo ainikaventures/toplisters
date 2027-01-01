@@ -113,7 +113,7 @@ class ArbeitnowSource implements JobSource {
         companyName: item.company_name.trim(),
         companyDomain: null,
         companyLogoUrl: null,
-        locationText: (item.location ?? (remote ? "Remote — Worldwide" : "Unknown")).trim(),
+        locationText: (item.location ?? (remote ? "Remote" : "Unknown")).trim(),
         applyUrl: item.url ?? `https://www.arbeitnow.com/jobs/${item.slug}`,
         descriptionHtml: cleanHtml(html),
         descriptionText: htmlToPlainText(html),

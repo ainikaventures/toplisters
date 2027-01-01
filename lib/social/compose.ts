@@ -13,7 +13,7 @@ const SHORT_MAX_CHARS = 240;
  */
 export function composePost(job: Job): PostContent {
   const url = `${SITE_URL}/job/${job.id}/${slugify(job.title)}`;
-  const location = locationLabel({ city: job.city, countryCode: job.countryCode });
+  const location = locationLabel(job);
   const salary = salaryLabel(job);
 
   const headline = `${job.title} — ${job.companyName}`;

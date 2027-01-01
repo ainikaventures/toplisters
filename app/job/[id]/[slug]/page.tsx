@@ -90,10 +90,7 @@ function cleanedSnippet(text: string): string {
 }
 
 function jobMetaDescription(job: Job): string {
-  const location = locationLabel({
-    city: job.city,
-    countryCode: job.countryCode,
-  });
+  const location = locationLabel(job);
   const salary = salaryLabel(job);
 
   let lead = `${job.title} at ${job.companyName}`;
@@ -239,7 +236,7 @@ export default async function JobDetailPage({
             <span className="font-medium text-foreground">{job.companyName}</span>
           )}
           {job.city ? <CityLink city={job.city} countryCode={job.countryCode} /> : null}
-          <LocationBadge countryCode={job.countryCode} />
+          <LocationBadge countryCode={job.countryCode} locationText={job.locationText} />
           {salary ? <span>{salary}</span> : null}
           {jobTypeLabel(job.jobType) ? <span>{jobTypeLabel(job.jobType)}</span> : null}
           <span>{job.postedDateKnown ? "Posted" : "Added here"} {relativeTime(job.postedDate)}</span>

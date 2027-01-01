@@ -2,7 +2,7 @@
 import { prisma } from "@/lib/db";
 import { importJobs } from "@/lib/sources/pipeline";
 import { loadUkPlaces, postcodePoints, type UkPlaces } from "@/lib/uk/places";
-import { COMPANY_SITE, perTown, readCompanyJobs, readJobPage, toJob, type Posting } from "./feeds";
+import { COMPANY_SITE, dueAgain, perTown, readCompanyJobs, readJobPage, toJob, type Posting } from "./feeds";
 import { LISTED_EMPLOYER } from "./industries";
 import { POSTCODE_IN_TEXT, ukTown } from "./job-page";
 import { isAgencyName } from "./names";
@@ -60,7 +60,10 @@ export async function importCompanyJobs(limit: number, { save = true, slug = und
     const mine = { source: COMPANY_SITE, sourceId: { startsWith: `${c.id}:` }, isActive: true };
     const have = await prisma.job.findMany({ where: mine, select: { id: true, sourceId: true, closingDate: true } });
     const urlOf = (j: { sourceId: string }) => j.sourceId.slice(c.id.length + 1);
-    const result = await readCompanyJobs({ ...c, careersUrl: c.careersUrl }, c.jobsFeed, new Set(have.map(urlOf)));
+    // Saved with tags showing in the text, or without a country: read these first.
+    const faulty = await prisma.job.findMany({ where: { ...mine, OR: [{ descriptionHtml: { contains: "&lt;/" } }, { countryCode: "ZZ" }] }, select: { sourceId: true } });
+    const again = new Set([...faulty, ...have.filter((j) => dueAgain(j.id))].map(urlOf));
+    const result = await readCompanyJobs({ ...c, careersUrl: c.careersUrl }, c.jobsFeed, new Set(have.map(urlOf)), [...again]);
     if (result.feed === null) {
       stats.noFeed++;
       log(`${c.name}: ${result.reason}`);

@@ -147,3 +147,14 @@ export function isoToDisplayName(iso2: string): string {
   }
   return iso2;
 }
+
+/** Three-letter codes, for fields that hold only a country. Too easily confused
+ *  with words and airports to look for in free text. */
+export const ISO3: Record<string, string> = {
+  GBR: "GB", USA: "US", IRL: "IE", FRA: "FR", DEU: "DE", ESP: "ES", ITA: "IT", PRT: "PT", NLD: "NL", BEL: "BE", LUX: "LU", CHE: "CH",
+  AUT: "AT", DNK: "DK", SWE: "SE", NOR: "NO", FIN: "FI", ISL: "IS", POL: "PL", CZE: "CZ", SVK: "SK", HUN: "HU", ROU: "RO", BGR: "BG",
+  GRC: "GR", HRV: "HR", SVN: "SI", SRB: "RS", EST: "EE", LVA: "LV", LTU: "LT", UKR: "UA", TUR: "TR", CYP: "CY", MLT: "MT", CAN: "CA",
+  MEX: "MX", BRA: "BR", ARG: "AR", CHL: "CL", COL: "CO", PER: "PE", AUS: "AU", NZL: "NZ", IND: "IN", PAK: "PK", BGD: "BD", LKA: "LK",
+  CHN: "CN", HKG: "HK", TWN: "TW", JPN: "JP", KOR: "KR", SGP: "SG", MYS: "MY", THA: "TH", VNM: "VN", IDN: "ID", PHL: "PH", ARE: "AE",
+  SAU: "SA", QAT: "QA", ISR: "IL", EGY: "EG", MAR: "MA", NGA: "NG", KEN: "KE", GHA: "GH", ZAF: "ZA",
+};

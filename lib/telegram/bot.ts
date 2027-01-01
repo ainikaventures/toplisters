@@ -198,7 +198,7 @@ async function handleInline(iq: NonNullable<TgUpdate["inline_query"]>) {
 
   const results = result.jobs.map((job) => {
     const url = jobUrl(job);
-    const meta = [locationLabel({ city: job.city, countryCode: job.countryCode }), salaryLabel(job), storedOfferLabel(job)].filter(Boolean).join(" · ");
+    const meta = [locationLabel(job), salaryLabel(job), storedOfferLabel(job)].filter(Boolean).join(" · ");
     return {
       type: "article",
       id: job.id,
@@ -231,7 +231,7 @@ function jobUrl(job: Job): string {
 function formatJob(job: Job, n?: number): string {
   const flag = flagEmoji(job.countryCode);
   const meta = [
-    `${flag ? flag + " " : ""}${locationLabel({ city: job.city, countryCode: job.countryCode })}`,
+    `${flag ? flag + " " : ""}${locationLabel(job)}`,
     salaryLabel(job) ? `💰 ${salaryLabel(job)}` : null,
     workModeLabel(job.workMode) || null,
   ]
