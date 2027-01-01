@@ -66,7 +66,7 @@ const FEEDS: Record<string, Feed> = {
           node: {
             title: j.title, description: [j.description, j.requirements].filter(Boolean).join("\n"),
             datePosted: str(j.published_at)?.replace(" UTC", "Z").replace(" ", "T"), validThrough: str(j.close_at)?.replace(" UTC", "Z").replace(" ", "T"),
-            employmentType: /intern/.test(type) ? "intern" : /parttime/.test(type) ? "part_time" : /freelance/.test(type) ? "contract" : /fixed|temp/.test(type) ? "temporary" : "full_time",
+            employmentType: /intern/.test(type) ? "intern" : /parttime/.test(type) ? "part_time" : /freelance/.test(type) ? "contract" : /fixed|temp/.test(type) ? "temporary" : /fulltime/.test(type) ? "full_time" : undefined,
             occupationalCategory: str(j.department), jobLocation: place(j.city, j.state_name, j.country_code),
             baseSalary: { currency: pay.currency, value: { minValue: pay.min, maxValue: pay.max, unitText: pay.period } },
           },

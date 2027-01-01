@@ -227,6 +227,12 @@ The Telegram bot's visa search uses the same stored columns, so it returns only
 newly imported jobs until step 2. Run `npm run telegram:setup` once after the
 deploy to refresh the command description.
 
+**Job types and locations.** Migration `20270101150000_unknown_job_type` adds an
+"unknown" job type (auto-applied). Employer feeds correct their job types and
+locations on the next import. Aggregator jobs need `npm run reset-job-types`
+(dry run), then `-- --apply`; undo with `-- --revert <file>`. Run it before
+`group-repeats`.
+
 **Repeated jobs.** Migration `20261231230000_repeated_jobs` adds `repeat_key` and
 `group_id` (auto-applied; additive). New imports are grouped as they arrive.
 Existing jobs need the backfill, after the salary one because jobs with

@@ -4,7 +4,7 @@ import type { Job } from "@/lib/generated/prisma/client";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { slugify } from "@/lib/slug";
-import { locationLabel, salaryLabel, relativeTime } from "@/lib/format";
+import { countryName, hasCategory, jobTypeLabel, locationLabel, salaryLabel, relativeTime } from "@/lib/format";
 import { CityLink } from "@/app/_components/CityLink";
 import { LocationBadge } from "@/app/_components/LocationBadge";
 import { hasPublicPage } from "@/lib/jobs/visible";
@@ -25,7 +25,6 @@ import { BreadcrumbJsonLd } from "@/components/schema/BreadcrumbJsonLd";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/seo/Breadcrumbs";
 import { pageOpenGraph } from "@/lib/seo/og";
 import { cityJobsPath, countryToSlug } from "@/lib/locations";
-import { countryName, hasCategory } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -221,7 +220,7 @@ export default async function JobDetailPage({
   return (
     <article className="mx-auto max-w-4xl px-6 py-10">
       {/* Google needs the real posting date. */}
-      {job.isActive && job.postedDateKnown ? <JobJsonLd job={job} siteUrl={SITE_URL} /> : null}
+      <JobJsonLd job={job} siteUrl={SITE_URL} />
       <BreadcrumbJsonLd items={breadcrumbs} />
       <Breadcrumbs className="mb-6" items={trail} />
 
@@ -242,7 +241,13 @@ export default async function JobDetailPage({
           {job.city ? <CityLink city={job.city} countryCode={job.countryCode} /> : null}
           <LocationBadge countryCode={job.countryCode} />
           {salary ? <span>{salary}</span> : null}
+          {jobTypeLabel(job.jobType) ? <span>{jobTypeLabel(job.jobType)}</span> : null}
           <span>{job.postedDateKnown ? "Posted" : "Added here"} {relativeTime(job.postedDate)}</span>
+          {job.closingDate ? (
+            <span>
+              Closes {job.closingDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
+            </span>
+          ) : null}
           {job.workMode !== "unknown" ? (
             <span className="rounded-full border border-foreground/15 px-2 py-0.5 text-xs uppercase tracking-wider">
               {job.workMode}

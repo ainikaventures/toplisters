@@ -68,7 +68,6 @@ interface FetchPayload {
 
 const TYPE_MAP: Record<string, $Enums.JobType> = {
   "full-time": "full_time",
-  permanent: "full_time",
   "part-time": "part_time",
   contract: "contract",
   contractor: "contract",
@@ -78,7 +77,7 @@ const TYPE_MAP: Record<string, $Enums.JobType> = {
 };
 
 function pickJobType(label: string | undefined): $Enums.JobType {
-  return TYPE_MAP[(label ?? "").toLowerCase().replace(/\s+/g, "-")] ?? "full_time";
+  return TYPE_MAP[(label ?? "").toLowerCase().replace(/\s+/g, "-")] ?? "unknown";
 }
 function pickWorkMode(loc: SrLocation | undefined): $Enums.WorkMode {
   if (loc?.remote) return "remote";

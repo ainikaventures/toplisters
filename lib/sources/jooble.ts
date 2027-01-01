@@ -88,9 +88,9 @@ const TYPE_MAP: Record<string, $Enums.JobType> = {
 };
 
 function pickJobType(typeText: string | undefined): $Enums.JobType {
-  if (!typeText) return "full_time";
+  if (!typeText) return "unknown";
   const key = typeText.toLowerCase().replace(/\s+/g, "_");
-  return TYPE_MAP[key] ?? "full_time";
+  return TYPE_MAP[key] ?? "unknown";
 }
 
 function configuredLocations(): typeof DEFAULT_LOCATIONS {

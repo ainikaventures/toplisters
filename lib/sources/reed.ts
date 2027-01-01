@@ -33,7 +33,6 @@ interface ReedResponse {
 }
 
 const CONTRACT_TYPE_MAP: Record<string, $Enums.JobType> = {
-  permanent: "full_time",
   contract: "contract",
   temporary: "temp",
   temp: "temp",
@@ -139,7 +138,7 @@ class ReedSource implements JobSource {
       const contractKey = (item.contractType ?? "").toLowerCase();
       const jobType: $Enums.JobType =
         CONTRACT_TYPE_MAP[contractKey] ??
-        (item.fullTime ? "full_time" : item.partTime ? "part_time" : "full_time");
+        (item.fullTime ? "full_time" : item.partTime ? "part_time" : "unknown");
 
       const hasSalary = Boolean(item.minimumSalary || item.maximumSalary);
 

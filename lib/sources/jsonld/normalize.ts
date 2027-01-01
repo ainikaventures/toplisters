@@ -242,7 +242,7 @@ function pickJobType(employmentType: unknown): $Enums.JobType {
     const mapped = EMPLOYMENT_TYPE_MAP[key];
     if (mapped) return mapped;
   }
-  return "full_time";
+  return "unknown";
 }
 
 function pickExperienceLevel(node: unknown): $Enums.ExperienceLevel {

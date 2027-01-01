@@ -46,12 +46,12 @@ function isRemote(value: unknown): boolean {
 }
 
 function pickJobType(jobTypes: string[] | undefined): $Enums.JobType {
-  if (!jobTypes || jobTypes.length === 0) return "full_time";
+  if (!jobTypes || jobTypes.length === 0) return "unknown";
   for (const t of jobTypes) {
     const mapped = JOB_TYPE_MAP[t.toLowerCase()];
     if (mapped) return mapped;
   }
-  return "full_time";
+  return "unknown";
 }
 
 /**

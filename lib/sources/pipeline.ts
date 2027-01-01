@@ -4,6 +4,7 @@ import { resolveCompanyLogo } from "@/lib/logos";
 import { classifyCollar } from "@/lib/classify/collar";
 import { classifyCategory } from "@/lib/classify/category";
 import { resolveSalary } from "@/lib/salary";
+import { statedJobType } from "@/lib/classify/job-type";
 import { visaColumns } from "@/lib/classify/visa";
 import { repeatColumns } from "@/lib/jobs/repeats";
 import { computeDedupeHash } from "./utils";
@@ -116,6 +117,9 @@ async function processJob(
   const salaryFor = (descriptionText: string) =>
     resolveSalary({ ...job, descriptionText, countryCode: geo.countryCode });
 
+  const jobTypeFor = (text: string) =>
+    job.jobType === "unknown" ? statedJobType(job.title, text) ?? "unknown" : job.jobType;
+
   const isCopy = replaced?.get(companyKey(job.companyName))?.has(geo.countryCode ?? UNKNOWN_COUNTRY) ?? false;
   const shownAs = { isActive: !isCopy, isReplaced: isCopy };
 
@@ -175,6 +179,10 @@ async function processJob(
       byHash.salaryPeriod != null &&
       (protectDirect || (byHash.source !== sourceName && salary.salaryPeriod == null));
 
+    // Another source that doesn't know the type must not erase one that does.
+    const incomingType = jobTypeFor(descriptionText);
+    const jobType =
+      protectDirect || (byHash.source !== sourceName && incomingType === "unknown") ? byHash.jobType : incomingType;
     const place = { countryCode: geo.countryCode ?? UNKNOWN_COUNTRY, city: geo.city, locationText: job.locationText };
     const repeats = await repeatColumns(
       {
@@ -183,6 +191,7 @@ async function processJob(
         ...place,
         title: job.title,
         companyName: job.companyName,
+        jobType,
         descriptionText,
       },
       byHash,
@@ -204,6 +213,7 @@ async function processJob(
         ...(keepExistingSalary ? {} : salary),
         skills: job.skills,
         benefits: job.benefits,
+        jobType,
         collarType,
         category,
         // Same text we keep, so the evidence is always on the page.
@@ -223,10 +233,11 @@ async function processJob(
   }
 
   const salary = salaryFor(job.descriptionText);
+  const jobType = jobTypeFor(job.descriptionText);
   const bySource = { source_sourceId: { source: sourceName, sourceId: job.sourceId } };
   const existing = await prisma.job.findUnique({
     where: bySource,
-    select: { id: true, repeatKey: true, groupId: true, descriptionText: true, jobType: true, experienceLevel: true },
+    select: { id: true, repeatKey: true, groupId: true, descriptionText: true, experienceLevel: true },
   });
   const repeats = await repeatColumns(
     {
@@ -234,8 +245,8 @@ async function processJob(
       ...salary,
       countryCode: geo.countryCode ?? UNKNOWN_COUNTRY,
       city: geo.city,
-      // An update keeps the stored type and level.
-      jobType: existing?.jobType ?? job.jobType,
+      jobType,
+      // An update keeps the stored level.
       experienceLevel: existing?.experienceLevel ?? job.experienceLevel,
     },
     existing,
@@ -245,6 +256,7 @@ async function processJob(
     create: {
       ...job,
       ...salary,
+      jobType,
       collarType,
       category,
       ...visaColumns(job.descriptionText),
@@ -271,6 +283,7 @@ async function processJob(
       ...salary,
       skills: job.skills,
       benefits: job.benefits,
+      jobType,
       collarType,
       category,
       ...visaColumns(job.descriptionText),

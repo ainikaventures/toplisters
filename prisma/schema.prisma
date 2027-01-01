@@ -19,6 +19,7 @@ enum JobType {
   contract
   temp
   internship
+  unknown // the source and advert don't say; show nothing
 }
 
 enum WorkMode {

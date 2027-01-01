@@ -75,7 +75,7 @@ const TYPE_MAP: Record<string, $Enums.JobType> = {
   intern: "internship",
 };
 function pickJobType(t: string | undefined): $Enums.JobType {
-  return TYPE_MAP[(t ?? "").toLowerCase().replace(/\s+/g, "-")] ?? "full_time";
+  return TYPE_MAP[(t ?? "").toLowerCase().replace(/\s+/g, "-")] ?? "unknown";
 }
 function pickWorkMode(w: string | undefined): $Enums.WorkMode {
   const k = (w ?? "").toLowerCase();

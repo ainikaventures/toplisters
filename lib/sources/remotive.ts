@@ -44,8 +44,8 @@ const JOB_TYPE_MAP: Record<string, $Enums.JobType> = {
 };
 
 function pickJobType(jobType: string | undefined): $Enums.JobType {
-  if (!jobType) return "full_time";
-  return JOB_TYPE_MAP[jobType.toLowerCase()] ?? "full_time";
+  if (!jobType) return "unknown";
+  return JOB_TYPE_MAP[jobType.toLowerCase()] ?? "unknown";
 }
 
 /**

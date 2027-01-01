@@ -1,3 +1,4 @@
+import { pickLocation } from "@/lib/geocoding/parse";
 import type { JobSource, NormalizedJob } from "./types";
 import type { $Enums } from "@/lib/generated/prisma/client";
 import { cleanHtml, htmlToPlainText } from "./utils";
@@ -176,10 +177,7 @@ class GreenhouseSource implements JobSource {
 
       const html = job.content ? decodeHtmlEntities(job.content) : "";
       const companyName = job.company_name?.trim() || slug;
-      const locationText =
-        job.location?.name?.trim() ||
-        job.offices?.[0]?.name?.trim() ||
-        "Unknown";
+      const locationText = pickLocation(job.location?.name, job.offices);
       const category = job.departments?.[0]?.name?.toLowerCase() ?? "other";
 
       out.push({
@@ -202,9 +200,8 @@ class GreenhouseSource implements JobSource {
             : new Date(),
         closingDate: null,
         ...greenhouseSalary(job.pay_input_ranges),
-        // Greenhouse rarely surfaces a clean job-type signal; default to
-        // full_time and let outliers be wrong rather than misread metadata.
-        jobType: "full_time",
+        // Greenhouse has no job-type field; the pipeline reads the advert.
+        jobType: "unknown",
         workMode: pickWorkMode(job.metadata),
         experienceLevel: "unknown",
         category,

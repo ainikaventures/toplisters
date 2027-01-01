@@ -54,7 +54,6 @@ interface FetchPayload {
 }
 
 const COMMITMENT_MAP: Record<string, $Enums.JobType> = {
-  permanent: "full_time",
   "full time": "full_time",
   "full-time": "full_time",
   fulltime: "full_time",
@@ -71,8 +70,8 @@ const COMMITMENT_MAP: Record<string, $Enums.JobType> = {
 };
 
 function pickJobType(commitment: string | undefined): $Enums.JobType {
-  if (!commitment) return "full_time";
-  return COMMITMENT_MAP[commitment.toLowerCase()] ?? "full_time";
+  if (!commitment) return "unknown";
+  return COMMITMENT_MAP[commitment.toLowerCase()] ?? "unknown";
 }
 
 function pickWorkMode(workplaceType: string | undefined): $Enums.WorkMode {

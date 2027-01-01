@@ -58,7 +58,7 @@ const TYPE_MAP: Record<string, $Enums.JobType> = {
 };
 
 function pickJobType(timeType: string | undefined): $Enums.JobType {
-  return TYPE_MAP[(timeType ?? "").toLowerCase()] ?? "full_time";
+  return TYPE_MAP[(timeType ?? "").toLowerCase()] ?? "unknown";
 }
 function parseTenants(list: string[]): WdConfig[] {
   return list

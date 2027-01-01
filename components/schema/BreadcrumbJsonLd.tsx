@@ -1,3 +1,5 @@
+import { jsonLd } from "@/lib/seo/json-ld";
+
 /**
  * BreadcrumbList JSON-LD. Pass an ordered array of {name, url} starting
  * at "Home" through to the current page. Google uses this to render a
@@ -29,7 +31,7 @@ export function BreadcrumbJsonLd({ items }: { items: Crumb[] }) {
     <script
       type="application/ld+json"
       // eslint-disable-next-line react/no-danger
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(json) }}
+      dangerouslySetInnerHTML={{ __html: jsonLd(json) }}
     />
   );
 }
