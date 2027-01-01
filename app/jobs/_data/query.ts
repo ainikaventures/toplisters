@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { annualUsd, filterCurrency } from "@/lib/salary";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
@@ -111,6 +112,13 @@ function orderBy(q: string | null, sort: JobSort): Prisma.Sql {
   return q ? Prisma.sql`ts_rank(search_vector, plainto_tsquery('english', ${q})) DESC, ${NEWEST}` : NEWEST;
 }
 
+/** Counting each repeated job once reads every matching row, so totals are kept
+ *  for five minutes. Searches and pay ranges vary too much to be worth keeping. */
+function countJobs(filters: JobFilters, where: Prisma.Sql): Promise<number> {
+  if (filters.q || filters.salaryMin || filters.salaryMax) return countListed(where);
+  return unstable_cache(() => countListed(where), ["job-total", JSON.stringify(filters)], { revalidate: 300 })();
+}
+
 /** One card per repeated job; a search ranks by relevance, then recency. */
 export async function fetchJobs(
   filters: JobFilters,
@@ -120,7 +128,7 @@ export async function fetchJobs(
 ): Promise<JobListResult> {
   const where = listFilters(filters);
   const [total, jobs] = await Promise.all([
-    countListed(where),
+    countJobs(filters, where),
     listJobs({
       filters: where,
       order: orderBy(filters.q, sort),
