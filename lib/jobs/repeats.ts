@@ -37,14 +37,16 @@ export async function repeatColumns(
 /**
  * WHERE clause that keeps one advert per group: the employer's own before an
  * aggregator's copy, then the newest, among those that pass `filters`. Open and
- * closed adverts are kept apart, so a closed one never hides an open one. Filtering first is what lets a Leeds search still find the Leeds
- * advert. `filters` must use bare column names of `jobs`.
+ * closed adverts are kept apart, so a closed one never hides an open one.
+ * (With "=" instead of IS NOT DISTINCT FROM, Postgres can't sort by pay from its index.)
+ * Filtering first is what lets a Leeds search still find the Leeds advert.
+ * `filters` must use bare column names of `jobs`.
  */
 export function onePerGroup(filters: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`${filters} AND NOT EXISTS (
     SELECT 1 FROM jobs newer
     WHERE newer.group_id = jobs.group_id
-      AND newer.is_active = jobs.is_active
+      AND newer.is_active IS NOT DISTINCT FROM jobs.is_active
       AND (newer.is_featured, newer.source = ANY(${OWN_SOURCES}), newer.posted_date, newer.id)
         > (jobs.is_featured, jobs.source = ANY(${OWN_SOURCES}), jobs.posted_date, jobs.id)
       AND (${filters}))`;
