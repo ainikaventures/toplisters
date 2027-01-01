@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { normalizeCompany } from "@/lib/companies/normalize";
+import { companyKey } from "@/lib/companies/names";
 import type { Job } from "@/lib/generated/prisma/client";
 
 /**
@@ -41,7 +41,7 @@ export function normalizeTitle(job: Pick<RepeatInput, "title" | "city" | "locati
 
 export function repeatKey(job: RepeatInput): string {
   const parts = [
-    normalizeCompany(job.companyName) || plain(job.companyName).trim(),
+    companyKey(job.companyName) || plain(job.companyName).trim(),
     job.countryCode, job.jobType, job.experienceLevel,
     job.salaryMin, job.salaryMax, job.salaryCurrency, job.salaryPeriod,
     normalizeTitle(job),
@@ -84,7 +84,7 @@ export function sameAdvert(a: Fingerprint | null, b: Fingerprint | null): boolea
   return a != null && b != null && a.terms === b.terms && similarity(a, b) >= NEAR_IDENTICAL;
 }
 
-/** Keep the first of each group, for lists already in display order. */
+/** One advert per group, for lists already in memory and in display order. */
 export function dropRepeats<T extends Pick<Job, "id" | "groupId">>(jobs: T[]): T[] {
   const seen = new Set<string>();
   return jobs.filter((j) => {
@@ -99,7 +99,7 @@ export function capPerCompany<T extends { companyName: string }>(jobs: T[], max:
   const kept: T[] = [];
   const extra: T[] = [];
   for (const j of jobs) {
-    const key = normalizeCompany(j.companyName) || j.companyName;
+    const key = companyKey(j.companyName) || j.companyName;
     const n = used.get(key) ?? 0;
     used.set(key, n + 1);
     (n < max ? kept : extra).push(j);

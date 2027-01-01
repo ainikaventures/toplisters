@@ -26,7 +26,7 @@ export async function listJobs(args: {
 export async function countListed(filters: Prisma.Sql): Promise<number> {
   const rows = await prisma.$queryRaw<{ n: number }[]>`
     SELECT COUNT(*)::int AS n FROM (
-      SELECT DISTINCT COALESCE(group_id, id) FROM jobs WHERE ${filters}) g`;
+      SELECT DISTINCT COALESCE(group_id, id), is_active FROM jobs WHERE ${filters}) g`;
   return rows[0]?.n ?? 0;
 }
 

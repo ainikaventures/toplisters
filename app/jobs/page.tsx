@@ -1,12 +1,8 @@
+import { industryBySlug } from "@/lib/companies/industries";
+import Link from "next/link";
 import type { Metadata } from "next";
-import type { $Enums } from "@/lib/generated/prisma/client";
-import {
-  fetchJobs,
-  fetchFacets,
-  PAGE_SIZE,
-  type JobFilters,
-  type VisaSponsorFilter,
-} from "./_data/query";
+import { fetchJobs, fetchFacets, PAGE_SIZE, type JobFilters } from "./_data/query";
+import { readListParams } from "./_data/params";
 import { JobListItem } from "@/app/_components/JobListItem";
 import { JobsFilters } from "./_components/JobsFilters";
 import { Pagination } from "./_components/Pagination";
@@ -32,47 +28,6 @@ export const metadata: Metadata = {
   }),
 };
 
-const WORK_MODE_VALUES = new Set<$Enums.WorkMode>([
-  "remote",
-  "hybrid",
-  "onsite",
-  "unknown",
-]);
-const JOB_TYPE_VALUES = new Set<$Enums.JobType>([
-  "full_time",
-  "part_time",
-  "contract",
-  "temp",
-  "internship",
-]);
-const COLLAR_VALUES = new Set<$Enums.CollarType>([
-  "blue",
-  "white",
-  "grey",
-  "unknown",
-]);
-const VISA_VALUES = new Set<VisaSponsorFilter>(["offered", "conditional", "not_offered", "unknown"]);
-
-function pickEnum<T extends string>(
-  value: string | string[] | undefined,
-  allowed: Set<T>,
-): T | null {
-  const v = Array.isArray(value) ? value[0] : value;
-  return v && allowed.has(v as T) ? (v as T) : null;
-}
-
-function pickString(value: string | string[] | undefined): string | null {
-  const v = Array.isArray(value) ? value[0] : value;
-  return v && v.trim() ? v.trim() : null;
-}
-
-function pickInt(value: string | string[] | undefined): number | null {
-  const v = Array.isArray(value) ? value[0] : value;
-  if (!v) return null;
-  const n = Number.parseInt(v, 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
 export default async function JobsPage({
   searchParams,
 }: {
@@ -80,30 +35,14 @@ export default async function JobsPage({
 }) {
   const params = await searchParams;
 
-  const filters: JobFilters = {
-    q: pickString(params.q),
-    country: pickString(params.country),
-    category: pickString(params.category),
-    workMode: pickEnum<$Enums.WorkMode>(params.workMode, WORK_MODE_VALUES),
-    jobType: pickEnum<$Enums.JobType>(params.jobType, JOB_TYPE_VALUES),
-    collarType: pickEnum<$Enums.CollarType>(params.collarType, COLLAR_VALUES),
-    salaryMin: pickInt(params.salaryMin),
-    salaryMax: pickInt(params.salaryMax),
-    visaSponsor: pickEnum<VisaSponsorFilter>(params.visaSponsor, VISA_VALUES),
-  };
-  const page = Math.max(1, pickInt(params.page) ?? 1);
+  const { filters, page, sort, cleanParams } = readListParams(params);
+  const industry = industryBySlug(filters.industry);
 
   const [{ jobs, total }, facets] = await Promise.all([
-    fetchJobs(filters, page),
+    fetchJobs(filters, page, sort),
     fetchFacets(filters),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  // Strip undefined/array values so Pagination can build clean URLs.
-  const cleanParams: Record<string, string> = {};
-  for (const [k, v] of Object.entries(params)) {
-    if (typeof v === "string" && v.trim()) cleanParams[k] = v;
-  }
 
   const breadcrumbs = [
     { name: "Home", url: `${SITE_URL}/` },
@@ -122,17 +61,19 @@ export default async function JobsPage({
       <TrackJobsList listType="all" totalJobs={total} />
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Browse jobs</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{industry ? `${industry.name} jobs` : "Browse jobs"}</h1>
           <p className="text-sm text-foreground/60">
             {total.toLocaleString()} active {total === 1 ? "role" : "roles"}
             {filters.q ? ` matching "${filters.q}"` : ""}
+            {industry ? " at companies in this industry. " : null}
+            {industry ? <Link href="/jobs" className="underline underline-offset-2">See all jobs</Link> : null}
           </p>
         </div>
       </header>
 
       <div className="grid gap-8 lg:grid-cols-[260px_1fr]">
         <aside className="lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
-          <JobsFilters filters={filters} facets={facets} />
+          <JobsFilters filters={filters} facets={facets} sort={sort} />
         </aside>
 
         <main className="flex flex-col gap-8">

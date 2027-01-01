@@ -6,25 +6,18 @@
 # network on container port 8080 (host port 8000 is reserved). TLS is
 # terminated at the proxy; the app speaks plain HTTP.
 #
-# Migrations run as a Coolify pre-deploy command (see DEPLOY.md), not in
-# the web entrypoint, so concurrent web replicas never race the schema.
+# The web container runs migrations before it starts serving (DEPLOY.md §5).
+# Prisma takes a database lock, so several replicas can't race each other.
+#
+# GitHub builds the images (.github/workflows/images.yml); this server only
+# downloads them. To run an older version, set IMAGE_TAG to its commit id.
 #
 # Local development uses docker-compose.dev.yml for Postgres + Redis.
 
 services:
   web:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.web
-      # NEXT_PUBLIC_* must be inlined at build time. Coolify forwards these
-      # from the app's build-time env. Empty fallbacks keep the build green.
-      args:
-        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-}
-        NEXT_PUBLIC_SPORTS_URL: ${NEXT_PUBLIC_SPORTS_URL:-}
-        NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY:-}
-        NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST:-}
-        NEXT_PUBLIC_GA_ID: ${NEXT_PUBLIC_GA_ID:-}
-        NEXT_PUBLIC_CLARITY_ID: ${NEXT_PUBLIC_CLARITY_ID:-}
+    image: ghcr.io/ainikaventures/toplisters-web:${IMAGE_TAG:-latest}
+    pull_policy: always
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -40,7 +33,8 @@ services:
       interval: 15s
       timeout: 5s
       retries: 3
-      start_period: 20s
+      # Leaves time for migrations; it is healthy as soon as it answers.
+      start_period: 180s
     # Persist the regeneratable banner cache across redeploys (DEPLOY.md §7).
     # Optional by contract, but it avoids re-generating ~21k banners on first
     # traffic after each deploy. Migrated banners are seeded into this volume.
@@ -48,9 +42,8 @@ services:
       - "banners-data:/app/public/banners"
 
   worker:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.worker
+    image: ghcr.io/ainikaventures/toplisters-worker:${IMAGE_TAG:-latest}
+    pull_policy: always
     restart: unless-stopped
     environment:
       NODE_ENV: production

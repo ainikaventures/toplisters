@@ -13,7 +13,7 @@ const job = (over: Partial<Job> = {}) =>
   ({
     id: "j1", source: "greenhouse", title: "Cleaner", companyName: "Acme", applyUrl: "https://acme.test/apply",
     descriptionHtml: `<p>${TEXT}</p>`, descriptionText: TEXT, postedDate: new Date("2026-12-20"), closingDate: null,
-    isActive: true, countryCode: "GB", city: "Leeds", jobType: "unknown", workMode: "onsite", skills: [],
+    isActive: true, isUserSubmitted: false, postedDateKnown: true, countryCode: "GB", city: "Leeds", jobType: "unknown", workMode: "onsite", skills: [],
     salaryMin: null, salaryMax: null, salaryCurrency: null, salaryPeriod: null, ...over,
   }) as unknown as Job;
 const markup = (over: Partial<Job> = {}) => jobPosting(job(over), "https://t.test", NOW) as any;
@@ -30,6 +30,13 @@ test("no markup for expired, cut-off or unplaced jobs", () => {
   assert.equal(markup({ descriptionText: "Cleaner needed." }), null);
   assert.equal(markup({ countryCode: "ZZ", workMode: "remote" }), null);
   assert.ok(isCompleteDescription(TEXT));
+});
+
+test("markup only for jobs that come from the employer", () => {
+  for (const source of ["company_site", "ashby", "lever"]) assert.ok(markup({ source }), source);
+  for (const source of ["adzuna", "reed", "jooble", "workable", "remotive"]) assert.equal(markup({ source }), null, source);
+  assert.ok(markup({ source: "user", isUserSubmitted: true }));
+  assert.equal(markup({ postedDateKnown: false }), null);
 });
 
 test("markup leaves out what we don't know", () => {

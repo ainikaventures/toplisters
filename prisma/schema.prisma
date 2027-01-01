@@ -78,6 +78,7 @@ model Job {
   descriptionHtml  String           @map("description_html")
   descriptionText  String           @map("description_text")
   postedDate       DateTime         @map("posted_date")
+  postedDateKnown Boolean @default(true) @map("posted_date_known") // false = postedDate is when we first saw it
   closingDate      DateTime?        @map("closing_date")
   lastSeenAt       DateTime         @map("last_seen_at")
   // Written only via resolveSalary() in lib/salary.ts. salaryPeriod null with
@@ -126,6 +127,9 @@ model Job {
   viewCount        Int              @default(0) @map("view_count")
   clickCount       Int              @default(0) @map("click_count")
   isActive         Boolean          @default(true) @map("is_active")
+  // An aggregator's copy, hidden because the employer's own jobs are listed.
+  // Always with isActive false; the job itself may still be open.
+  isReplaced       Boolean          @default(false) @map("is_replaced")
   dedupeHash       String           @unique @map("dedupe_hash")
   // Repeats of one advert share a groupId (lib/jobs/repeats.ts). Null = not grouped yet.
   repeatKey        String?          @map("repeat_key")
@@ -151,6 +155,7 @@ model Job {
   @@index([flexibleVisa, isActive])
   @@index([isFeatured(sort: Desc), postedDate(sort: Desc)])
   @@index([lastSeenAt])
+  @@index([companyName])
   @@index([repeatKey])
   @@index([groupId])
   @@map("jobs")
@@ -261,6 +266,29 @@ model StoredLogo {
 // their locations, logo, categories and open-role count). Rebuilt daily by
 // `npm run rebuild-companies`. `companyNames` holds the raw name variants that
 // grouped into this company, so the profile page can query their jobs.
+/// Employers on an official list, waiting for a careers page to be found
+/// (lib/companies/candidates.ts). Never shown on the site.
+model EmployerCandidate {
+  key              String    @id // companyKey(name)
+  name             String
+  legalName        String    @map("legal_name")
+  town             String?
+  routes           String[]  @default([])
+  companyNumber    String?   @map("company_number")
+  registeredName   String?   @map("registered_name")
+  registeredStatus String?   @map("registered_status")
+  sicCodes         String[]  @default([]) @map("sic_codes")
+  industry         String?
+  priority         Int? // null = not yet compared with Companies House
+  website          String?
+  outcome          String? // listed, no_careers, no_website, not_theirs
+  websiteCheckedAt DateTime? @map("website_checked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([websiteCheckedAt, priority(sort: Desc)])
+  @@map("employer_candidates")
+}
+
 model Company {
   id             String    @id @default(cuid())
   slug           String    @unique
@@ -276,12 +304,56 @@ model Company {
   hasDirect      Boolean   @default(false) @map("has_direct")
   visaFriendly   Boolean   @default(false) @map("visa_friendly")
   lastJobAt      DateTime? @map("last_job_at")
+  // UK profile (lib/companies/uk.ts). These rows are kept when a company has no
+  // live jobs. Recruiters are left out.
+  ukEmployer       Boolean   @default(false) @map("uk_employer")
+  foundVia         String[]  @default([]) @map("found_via") // sources that named it
+  // Set only when the company's own site was checked (lib/companies/website.ts).
+  website          String?
+  careersUrl       String?   @map("careers_url")
+  hiringPlatform   String?   @map("hiring_platform")
+  websiteCheckedAt DateTime? @map("website_checked_at")
+  licensedSponsor  Boolean?  @map("licensed_sponsor") // null = not checked
+  sponsorRoutes    String[]  @default([]) @map("sponsor_routes")
+  // Companies House (lib/companies/registry.ts). siteNumbers are the numbers
+  // shown on the company's website; companyNumber is the confirmed one.
+  siteNumbers       String[]  @default([]) @map("site_numbers")
+  companyNumber     String?   @map("company_number")
+  legalName         String?   @map("legal_name")
+  registeredStatus  String?   @map("registered_status")
+  sicCodes          String[]  @default([]) @map("sic_codes")
+  industry          String? // slug from lib/companies/industries.ts
+  registryCheckedAt DateTime? @map("registry_checked_at")
+  // The company's own jobs (lib/companies/jobs.ts). jobsFeed is "workable:acme",
+  // or "page" when each job page carries the details.
+  jobsFeed          String?   @map("jobs_feed")
+  jobsCheckedAt     DateTime? @map("jobs_checked_at")
+  ownJobsIn         String[]  @default([]) @map("own_jobs_in") // countries, lib/jobs/replaced.ts
+  locations        CompanyLocation[]
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
   @@index([jobCount(sort: Desc)])
   @@index([normalizedName])
+  @@index([ukEmployer, jobCount(sort: Desc)])
+  @@index([industry])
   @@map("companies")
+}
+
+/// Where in the UK a company has hired. County and nation are slugs from
+/// lib/uk/counties.ts.
+model CompanyLocation {
+  companyId String   @map("company_id")
+  county    String
+  town      String
+  nation    String
+  seenAt    DateTime @default(now()) @map("seen_at")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, county, town])
+  @@index([county])
+  @@index([nation])
+  @@map("company_locations")
 }
 
 // Registry of how to pull a company's jobs DIRECTLY (its ATS board slug/tenant).

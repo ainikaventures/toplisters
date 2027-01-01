@@ -9,6 +9,9 @@ import { visaColumns } from "@/lib/classify/visa";
 import { repeatColumns } from "@/lib/jobs/repeats";
 import { computeDedupeHash } from "./utils";
 import { sourceType } from "@/lib/api/sources";
+import { loadReplaced } from "@/lib/jobs/replaced";
+import { OWN_SOURCES } from "@/lib/jobs/replaced-rules";
+import { companyKey } from "@/lib/companies/names";
 import type { JobSource, NormalizedJob } from "./types";
 
 const UNKNOWN_COUNTRY = "ZZ";
@@ -42,17 +45,24 @@ export async function runAggregation(
   const normalized = source.normalize(raw);
   const slice = options.limit ? normalized.slice(0, options.limit) : normalized;
 
+  return importJobs(source.name, slice);
+}
+
+/** Save jobs that have been read already. */
+export async function importJobs(sourceName: string, jobs: NormalizedJob[]): Promise<RunStats> {
   const stats: RunStats = {
-    fetched: slice.length,
+    fetched: jobs.length,
     inserted: 0,
     updated: 0,
     crossSourceDupes: 0,
     skippedNoLocation: 0,
   };
   const now = new Date();
+  // Employers whose own jobs we list: copies of them stay hidden.
+  const replaced = OWN_SOURCES.includes(sourceName) ? null : await loadReplaced();
 
-  for (const job of slice) {
-    await processJob(source.name, job, now, stats);
+  for (const job of jobs) {
+    await processJob(sourceName, job, now, stats, replaced);
   }
 
   return stats;
@@ -63,6 +73,7 @@ async function processJob(
   job: NormalizedJob,
   now: Date,
   stats: RunStats,
+  replaced: Map<string, Set<string>> | null,
 ): Promise<void> {
   let geo = await geocode(job.locationText);
 
@@ -109,6 +120,9 @@ async function processJob(
   const jobTypeFor = (text: string) =>
     job.jobType === "unknown" ? statedJobType(job.title, text) ?? "unknown" : job.jobType;
 
+  const isCopy = replaced?.get(companyKey(job.companyName))?.has(geo.countryCode ?? UNKNOWN_COUNTRY) ?? false;
+  const shownAs = { isActive: !isCopy, isReplaced: isCopy };
+
   const dedupeHash = computeDedupeHash(
     job.title,
     job.companyName,
@@ -119,6 +133,9 @@ async function processJob(
   const byHash = await prisma.job.findUnique({ where: { dedupeHash } });
   if (byHash) {
     if (byHash.source !== sourceName) stats.crossSourceDupes++;
+    // The employer's own posting decides everything, including whether the job is
+    // still open: aggregators often keep advertising jobs that have closed.
+    if (OWN_SOURCES.includes(byHash.source) && !OWN_SOURCES.includes(sourceName)) return;
     // Don't downgrade descriptions on re-fetch. Adzuna's enrichment pass
     // only fires on the N newest items per run, so a job enriched on
     // cycle T may not be enriched on T+1 — without this guard, the
@@ -208,7 +225,7 @@ async function processJob(
         lat: geo.lat,
         lng: geo.lng,
         lastSeenAt: now,
-        isActive: true,
+        ...shownAs,
       },
     });
     stats.updated++;
@@ -252,7 +269,7 @@ async function processJob(
       lng: geo.lng,
       dedupeHash,
       lastSeenAt: now,
-      isActive: true,
+      ...shownAs,
     },
     update: {
       title: job.title,
@@ -278,7 +295,7 @@ async function processJob(
       lng: geo.lng,
       dedupeHash,
       lastSeenAt: now,
-      isActive: true,
+      ...shownAs,
     },
   });
   stats.inserted++;

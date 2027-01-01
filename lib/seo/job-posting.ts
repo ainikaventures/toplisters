@@ -1,5 +1,6 @@
 import type { Job } from "@/lib/generated/prisma/client";
 import { countryName } from "@/lib/format";
+import { OWN_SOURCES } from "@/lib/jobs/replaced-rules";
 import { hasKnownSalary } from "@/lib/salary";
 import { slugify } from "@/lib/slug";
 
@@ -19,28 +20,27 @@ const SALARY_UNIT: Record<string, string> = {
   yearly: "YEAR",
 };
 
-// Sources whose terms forbid submitting their jobs to Google Jobs (Remotive's
-// API terms name Google Jobs explicitly). No JobPosting markup for these.
-const NO_GOOGLE_JOBS_SOURCES = new Set(["remotive"]);
-
 const MIN_WORDS = 30;
 
-/** Aggregators often send only the start of an advert, ending in "…". */
+/** Some feeds send only the start of an advert, ending in "…". */
 export function isCompleteDescription(text: string): boolean {
   const t = text.trim();
   return !/(…|\.\.\.)$/.test(t) && t.split(/\s+/).length >= MIN_WORDS;
 }
 
 /**
- * schema.org JobPosting for Google for Jobs, or null when Google's rules don't
- * allow it: expired jobs, incomplete descriptions, or no known country.
+ * schema.org JobPosting for Google for Jobs, or null. Only jobs that come from
+ * the employer: aggregator copies are cut short, and some providers' terms
+ * forbid sending them to Google. Google's rules also leave out expired jobs,
+ * incomplete descriptions, and jobs without a known country or posting date.
  * https://developers.google.com/search/docs/appearance/structured-data/job-posting
  *
  * Everything here must also be visible on the job page, so leave out anything
  * the page doesn't show, and never fill in a value we don't know.
  */
 export function jobPosting(job: Job, siteUrl: string, now = new Date()): Record<string, unknown> | null {
-  if (NO_GOOGLE_JOBS_SOURCES.has(job.source)) return null;
+  if (!OWN_SOURCES.includes(job.source) && !job.isUserSubmitted) return null;
+  if (!job.postedDateKnown) return null;
   if (!job.isActive || (job.closingDate && job.closingDate < now)) return null;
   if (!isCompleteDescription(job.descriptionText)) return null;
   if (!job.countryCode || job.countryCode === "ZZ") return null;

@@ -14,10 +14,12 @@ export function Pagination({
   page,
   totalPages,
   searchParams,
+  basePath = "/jobs",
 }: {
   page: number;
   totalPages: number;
   searchParams: Record<string, string>;
+  basePath?: string;
 }) {
   if (totalPages <= 1) return null;
 
@@ -26,7 +28,7 @@ export function Pagination({
     if (p <= 1) params.delete("page");
     else params.set("page", String(p));
     const qs = params.toString();
-    return qs ? `/jobs?${qs}` : "/jobs";
+    return qs ? `${basePath}?${qs}` : basePath;
   };
 
   const prev = page > 1 ? buildHref(page - 1) : null;

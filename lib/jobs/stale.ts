@@ -13,6 +13,11 @@ import {
   recomputeVisaPathways,
   type VisaPathwayRecomputeStats,
 } from "@/lib/jobs/recompute-visa-pathways";
+import { findOnReed, findWebsites, markSponsors, saveFound } from "@/lib/companies/uk";
+import { importCompanyJobs } from "@/lib/companies/jobs";
+import { loadReplaced, replaceCopies } from "./replaced";
+import { checkCandidates, loadSponsorCandidates } from "@/lib/companies/candidates";
+import { checkRegistry } from "@/lib/companies/registry";
 import { rebuildCompanies, type CompanyRebuildStats } from "@/lib/companies/rebuild";
 
 const STALE_DAYS = 30;
@@ -25,6 +30,7 @@ export interface MaintenanceJobResult {
   sponsors?: SponsorRefreshStats;
   visaPathways?: VisaPathwayRecomputeStats;
   companies?: CompanyRebuildStats;
+  uk?: Record<string, unknown>;
   noop?: true;
 }
 
@@ -67,9 +73,29 @@ export function createMaintenanceWorker(): Worker<unknown, MaintenanceJobResult>
           return { deactivated: result.count };
         }
         case "rebuild-companies": {
+          // Hide aggregator copies first, once that has been switched on
+          // (npm run company-jobs -- hide).
+          if ((await loadReplaced()).size > 0) await replaceCopies();
           // Company directory aggregated from active jobs.
           const companies = await rebuildCompanies();
           return { companies };
+        }
+        case "find-uk-companies": {
+          const { jobs, failed, found } = await findOnReed(3);
+          const saved = await saveFound(found, "reed");
+          return { uk: { jobs, failed, ...saved, sponsors: await markSponsors() } };
+        }
+        case "import-company-jobs": {
+          return { uk: { ...(await importCompanyJobs(250)) } };
+        }
+        case "check-companies-house": {
+          return { uk: await checkRegistry() };
+        }
+        case "find-company-websites": {
+          // Employers we already show come first; the rest of the batch goes to
+          // those waiting on the sponsor register.
+          const shown = await findWebsites(400);
+          return { uk: { ...shown, ...(await checkCandidates(400 - shown.checked)) } };
         }
         case "send-digests": {
           // Per-subscriber digest emails. Internally throttled so a
@@ -97,7 +123,8 @@ export function createMaintenanceWorker(): Worker<unknown, MaintenanceJobResult>
           // wrote, so this must run after.
           const sponsors = await runSponsorRefresh();
           const visaPathways = await recomputeVisaPathways();
-          return { sponsors, visaPathways };
+          const uk = await loadSponsorCandidates();
+          return { sponsors, visaPathways, uk };
         }
         default:
           return { noop: true };

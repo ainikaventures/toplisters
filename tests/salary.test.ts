@@ -20,7 +20,7 @@ const fromText = (descriptionText: string, countryCode = "GB") =>
 /** Page label, API values and Google markup for one resolved salary. */
 function surfaces(s: ReturnType<typeof resolveSalary>) {
   const job = {
-    ...s, id: "1", source: "reed", title: "x", companyName: "x", jobType: "contract",
+    ...s, id: "1", source: "company_site", postedDateKnown: true, title: "x", companyName: "x", jobType: "contract",
     postedDate: new Date(), descriptionHtml: "x", descriptionText: "word ".repeat(40), skills: [], isActive: true, closingDate: null, applyUrl: "https://x.test",
     workMode: "onsite", countryCode: "GB",
   } as unknown as Job;

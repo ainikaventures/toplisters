@@ -65,6 +65,7 @@ async function runSearch(args: Record<string, unknown>): Promise<{ cards: JobCar
     q: null,
     country: null,
     category: null,
+    industry: null,
     workMode: null,
     jobType: null,
     collarType: null,

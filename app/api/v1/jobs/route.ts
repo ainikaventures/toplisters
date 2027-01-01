@@ -375,7 +375,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       // Unified, country-agnostic: true if the role is visa-viable by ANY route
       // (flexible pathway, JD-offered sponsorship, or licensed UK employer).
       visa_viable: visaViable,
-      posted_at: j.postedDate ? j.postedDate.toISOString() : null,
+      posted_at: j.postedDate && j.postedDateKnown ? j.postedDate.toISOString() : null,
       // Structured salary {min,max,currency,period} + a human display string.
       salary: hasSalary
         ? {

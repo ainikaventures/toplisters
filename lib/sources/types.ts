@@ -18,6 +18,8 @@ export interface NormalizedJob {
   descriptionHtml: string;
   descriptionText: string;
   postedDate: Date;
+  /** False when the source gives no date; postedDate is then the time we saw it. */
+  postedDateKnown?: boolean;
   closingDate: Date | null;
   salaryMin: number | null;
   salaryMax: number | null;
