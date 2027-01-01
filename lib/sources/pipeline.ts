@@ -5,6 +5,7 @@ import { classifyCollar } from "@/lib/classify/collar";
 import { classifyCategory } from "@/lib/classify/category";
 import { resolveSalary } from "@/lib/salary";
 import { visaColumns } from "@/lib/classify/visa";
+import { repeatColumns } from "@/lib/jobs/repeats";
 import { computeDedupeHash } from "./utils";
 import { sourceType } from "@/lib/api/sources";
 import { loadReplaced } from "@/lib/jobs/replaced";
@@ -174,6 +175,19 @@ async function processJob(
       byHash.salaryPeriod != null &&
       (protectDirect || (byHash.source !== sourceName && salary.salaryPeriod == null));
 
+    const place = { countryCode: geo.countryCode ?? UNKNOWN_COUNTRY, city: geo.city, locationText: job.locationText };
+    const repeats = await repeatColumns(
+      {
+        ...byHash,
+        ...(keepExistingSalary ? {} : salary),
+        ...place,
+        title: job.title,
+        companyName: job.companyName,
+        descriptionText,
+      },
+      byHash,
+    );
+
     await prisma.job.update({
       where: { id: byHash.id },
       data: {
@@ -194,6 +208,7 @@ async function processJob(
         category,
         // Same text we keep, so the evidence is always on the page.
         ...visaColumns(descriptionText),
+        ...repeats,
         countryCode: geo.countryCode ?? UNKNOWN_COUNTRY,
         region: geo.region,
         city: geo.city,
@@ -208,14 +223,32 @@ async function processJob(
   }
 
   const salary = salaryFor(job.descriptionText);
+  const bySource = { source_sourceId: { source: sourceName, sourceId: job.sourceId } };
+  const existing = await prisma.job.findUnique({
+    where: bySource,
+    select: { id: true, repeatKey: true, groupId: true, descriptionText: true, jobType: true, experienceLevel: true },
+  });
+  const repeats = await repeatColumns(
+    {
+      ...job,
+      ...salary,
+      countryCode: geo.countryCode ?? UNKNOWN_COUNTRY,
+      city: geo.city,
+      // An update keeps the stored type and level.
+      jobType: existing?.jobType ?? job.jobType,
+      experienceLevel: existing?.experienceLevel ?? job.experienceLevel,
+    },
+    existing,
+  );
   await prisma.job.upsert({
-    where: { source_sourceId: { source: sourceName, sourceId: job.sourceId } },
+    where: bySource,
     create: {
       ...job,
       ...salary,
       collarType,
       category,
       ...visaColumns(job.descriptionText),
+      ...repeats,
       companyLogoUrl,
       countryCode: geo.countryCode ?? UNKNOWN_COUNTRY,
       region: geo.region,
@@ -241,6 +274,7 @@ async function processJob(
       collarType,
       category,
       ...visaColumns(job.descriptionText),
+      ...repeats,
       countryCode: geo.countryCode ?? UNKNOWN_COUNTRY,
       region: geo.region,
       city: geo.city,

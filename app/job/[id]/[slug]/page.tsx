@@ -16,6 +16,7 @@ import { ApplyButton } from "./_components/ApplyButton";
 import { JobJsonLd } from "./_components/JobJsonLd";
 import { SimilarJobs } from "./_components/SimilarJobs";
 import { fetchSimilarJobs } from "./_data/related";
+import { otherLocations } from "@/lib/jobs/listing";
 import { VisaPanel } from "./_components/VisaPanel";
 import { highlightEvidence } from "@/lib/classify/visa-highlight";
 import { detectVisaSponsorshipDetail } from "@/lib/classify/visa";
@@ -176,8 +177,9 @@ export default async function JobDetailPage({
   const attribution = source ? jobAttribution(job, source.displayName) : null;
   const salary = salaryLabel(job);
   const visa = detectVisaSponsorshipDetail(job.descriptionText);
-  const [similar, company] = await Promise.all([
+  const [similar, elsewhere, company] = await Promise.all([
     fetchSimilarJobs(job),
+    job.isActive ? otherLocations(job) : [],
     prisma.company.findFirst({ where: { companyNames: { has: job.companyName } }, select: { slug: true } }),
   ]);
   const similarHref = `/jobs?${new URLSearchParams({
@@ -284,6 +286,20 @@ export default async function JobDetailPage({
           ) : null}
         </div>
       </header>
+
+      {elsewhere.length > 0 ? (
+        <nav aria-label="Other locations" className="mt-6 text-sm text-foreground/70">
+          <span className="font-medium text-foreground">Also open in: </span>
+          {elsewhere.map((o, i) => (
+            <span key={o.id}>
+              {i > 0 ? " · " : null}
+              <Link href={`/job/${o.id}/${slugify(o.title)}`} className="underline underline-offset-2 hover:text-foreground">
+                {o.city}
+              </Link>
+            </span>
+          ))}
+        </nav>
+      ) : null}
 
       <VisaPanel job={job} visa={visa} />
 

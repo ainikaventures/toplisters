@@ -1,3 +1,4 @@
+import { onePerGroup } from "@/lib/jobs/repeats";
 import { prisma } from "@/lib/db";
 import { Prisma, type Job } from "@/lib/generated/prisma/client";
 import { countryName } from "@/lib/format";
@@ -98,7 +99,7 @@ export async function botSearch(parsed: ParsedQuery, page: number): Promise<BotS
   if (q.sponsor) clauses.push(Prisma.sql`((visa_sponsorship = true AND visa_evidence IS NOT NULL) OR visa_conditional = true)`);
   if (text) clauses.push(Prisma.sql`search_vector @@ plainto_tsquery('english', ${text})`);
 
-  const where = Prisma.join(clauses, " AND ");
+  const where = onePerGroup(Prisma.join(clauses, " AND "));
   const rank = text
     ? Prisma.sql`ts_rank(search_vector, plainto_tsquery('english', ${text})) DESC, posted_date DESC`
     : Prisma.sql`posted_date DESC`;

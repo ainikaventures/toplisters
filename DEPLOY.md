@@ -227,6 +227,13 @@ The Telegram bot's visa search uses the same stored columns, so it returns only
 newly imported jobs until step 2. Run `npm run telegram:setup` once after the
 deploy to refresh the command description.
 
+**Repeated jobs.** Migration `20261231230000_repeated_jobs` adds `repeat_key` and
+`group_id` (auto-applied; additive). New imports are grouped as they arrive.
+Existing jobs need the backfill, after the salary one because jobs with
+different pay are never grouped:
+1. `npm run group-repeats`: dry run with counts and 20 examples.
+2. `npm run group-repeats -- --apply`; undo with `-- --clear`.
+
 ### Recruiter inbox setup (send + receive email)
 
 Two-way email with recruiters, managed at `/admin/inbox` (behind admin basic-auth).

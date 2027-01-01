@@ -130,6 +130,9 @@ model Job {
   // Always with isActive false; the job itself may still be open.
   isReplaced       Boolean          @default(false) @map("is_replaced")
   dedupeHash       String           @unique @map("dedupe_hash")
+  // Repeats of one advert share a groupId (lib/jobs/repeats.ts). Null = not grouped yet.
+  repeatKey        String?          @map("repeat_key")
+  groupId          String?          @map("group_id")
   createdAt        DateTime         @default(now()) @map("created_at")
   updatedAt        DateTime         @updatedAt @map("updated_at")
   // Generated column (see migration `add_jobs_search_vector`).
@@ -152,6 +155,8 @@ model Job {
   @@index([isFeatured(sort: Desc), postedDate(sort: Desc)])
   @@index([lastSeenAt])
   @@index([companyName])
+  @@index([repeatKey])
+  @@index([groupId])
   @@map("jobs")
 }
 

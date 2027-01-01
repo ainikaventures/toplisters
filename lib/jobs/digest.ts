@@ -5,6 +5,7 @@ import {
   type Job,
   type Subscriber,
 } from "@/lib/generated/prisma/client";
+import { dropRepeats } from "@/lib/classify/repeats";
 import { slugify } from "@/lib/slug";
 import { TELEGRAM_CHANNEL_URL } from "@/lib/social/links";
 import { countryName, locationLabel, salaryLabel } from "@/lib/format";
@@ -133,14 +134,15 @@ async function fetchDigestJobs(sub: Subscriber): Promise<Job[]> {
     where.workMode = { in: sub.workModes as never };
   }
 
-  return prisma.job.findMany({
+  const jobs = await prisma.job.findMany({
     where,
     orderBy: [
       { isFeatured: "desc" },
       { postedDate: "desc" },
     ],
-    take: MAX_JOBS_PER_DIGEST,
+    take: MAX_JOBS_PER_DIGEST * 5,
   });
+  return dropRepeats(jobs).slice(0, MAX_JOBS_PER_DIGEST);
 }
 
 interface RenderedDigest {

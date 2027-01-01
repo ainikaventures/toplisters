@@ -1,8 +1,8 @@
-import type { Job } from "@/lib/generated/prisma/client";
+import type { ListedJob } from "@/lib/jobs/repeats";
 import Link from "next/link";
 import { JobListItem } from "@/app/_components/JobListItem";
 
-export function SimilarJobs({ jobs, href }: { jobs: Job[]; href: string }) {
+export function SimilarJobs({ jobs, href }: { jobs: ListedJob[]; href: string }) {
   if (jobs.length === 0) return null;
   return (
     <section className="mt-16 border-t border-foreground/10 pt-10">

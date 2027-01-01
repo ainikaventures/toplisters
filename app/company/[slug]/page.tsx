@@ -4,11 +4,13 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { Prisma } from "@/lib/generated/prisma/client";
+import { countListed, listJobs, NEWEST } from "@/lib/jobs/listing";
 import { JobListItem } from "@/app/_components/JobListItem";
 import { InitialsAvatar } from "@/app/jobs/_components/InitialsAvatar";
 import { countryName, hasCategory } from "@/lib/format";
 import { industryBySlug } from "@/lib/companies/industries";
-import { PUBLIC_JOB } from "@/lib/jobs/visible";
+import { PUBLIC_JOB, publicJobSql } from "@/lib/jobs/visible";
 import { sourceType } from "@/lib/api/sources";
 import { pageOpenGraph } from "@/lib/seo/og";
 import { countyBySlug, NATIONS, type Nation } from "@/lib/uk/counties";
@@ -89,14 +91,16 @@ export default async function CompanyPage({
   if (!company) notFound();
 
   const names = { companyName: { in: company.companyNames } };
+  const listed = Prisma.sql`company_name = ANY(${company.companyNames}) AND ${publicJobSql()}`;
   const industry = industryBySlug(company.industry);
-  const [jobs, open, all, similar] = await Promise.all([
-    prisma.job.findMany({
-      where: { ...names, ...PUBLIC_JOB },
-      orderBy: [{ isActive: "desc" }, { isFeatured: "desc" }, { postedDate: "desc" }],
+  const [jobs, cards, open, all, similar] = await Promise.all([
+    listJobs({
+      filters: listed,
+      order: Prisma.sql`is_active DESC, ${NEWEST}`,
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
     }),
+    countListed(listed),
     prisma.job.count({ where: { ...names, isActive: true } }),
     prisma.job.count({ where: { ...names, ...PUBLIC_JOB } }),
     industry
@@ -115,7 +119,7 @@ export default async function CompanyPage({
         })
       : [],
   ]);
-  const pages = Math.max(1, Math.ceil(all / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(cards / PAGE_SIZE));
   // Without an official industry, use the kind of job they advertise most.
   const category = company.categories.find(hasCategory);
   const badge = industry
@@ -281,6 +285,7 @@ export default async function CompanyPage({
         <h2 className="text-lg font-semibold">Jobs at {company.name}</h2>
         <p className="mb-3 mt-1 text-sm text-foreground/70">
           {open} open{all > open ? `, ${(all - open).toLocaleString("en-GB")} closed` : ""}
+          {cards < all ? ". A job open in several places is shown once." : ""}
         </p>
         {jobs.length === 0 ? (
           <p className="rounded-xl border border-dashed border-foreground/15 p-8 text-center text-sm text-foreground/50">

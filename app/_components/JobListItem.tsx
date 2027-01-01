@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Job } from "@/lib/generated/prisma/client";
+import type { ListedJob } from "@/lib/jobs/repeats";
 import { InitialsAvatar } from "@/app/jobs/_components/InitialsAvatar";
 import {
   salaryLabel,
@@ -22,7 +22,7 @@ import { VisaLabels } from "./VisaLabels";
  * old logo-first hover-reveal card. Rendered as a semantic <article> with a
  * single <h3> title link and a <time> for the posting date.
  */
-export function JobListItem({ job }: { job: Job }) {
+export function JobListItem({ job }: { job: ListedJob }) {
   const href = `/job/${job.id}/${slugify(job.title)}`;
   const salary = salaryLabel(job);
   const workMode = workModeLabel(job.workMode);
@@ -85,6 +85,11 @@ export function JobListItem({ job }: { job: Job }) {
           <li>
             <LocationBadge countryCode={job.countryCode} />
           </li>
+          {(job.locationCount ?? 0) > 1 ? (
+            <li className="rounded-full border border-foreground/15 bg-muted px-2 py-0.5 text-xs font-medium text-foreground/80">
+              {job.locationCount} locations
+            </li>
+          ) : null}
           {tags.map((t) => (
             <li
               key={t}

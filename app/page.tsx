@@ -42,6 +42,9 @@ const EMPTY_FILTERS: JobFilters = {
   visaSponsor: null,
 };
 
+// So one employer can't fill the page.
+const HOME = { maxPerCompany: 2 };
+
 export default async function Home() {
   // Cloudflare gives us the visitor's ISO-2 country via CF-IPCountry. When
   // it's present we lead with that region's latest roles; otherwise (local
@@ -52,13 +55,13 @@ export default async function Home() {
 
   let country = detectedCountry;
   let result = country
-    ? await fetchJobs({ ...EMPTY_FILTERS, country }, 1)
-    : await fetchJobs(EMPTY_FILTERS, 1);
+    ? await fetchJobs({ ...EMPTY_FILTERS, country }, 1, "newest", HOME)
+    : await fetchJobs(EMPTY_FILTERS, 1, "newest", HOME);
 
   if (country && result.jobs.length === 0) {
     // Region detected but no live roles there yet — show the world instead.
     country = null;
-    result = await fetchJobs(EMPTY_FILTERS, 1);
+    result = await fetchJobs(EMPTY_FILTERS, 1, "newest", HOME);
   }
 
   const { jobs, total } = result;
