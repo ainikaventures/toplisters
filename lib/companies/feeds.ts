@@ -167,6 +167,7 @@ export type ReadResult =
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MAX_PAGES = 80;
+const MAX_AGAIN = 40;
 
 /** Some systems (Eploy) split the advert between several fields. */
 export function withFullText(node: Node): Node {
@@ -247,11 +248,12 @@ export function isTheirs({ url, node }: Posting, company: { name: string; websit
 }
 
 /** Every job a company publishes, starting from its careers page. `have` holds
- *  the addresses we already list, which needn't be opened again. */
+ *  the addresses we already list. Of those, only `again` are opened, last. */
 export async function readCompanyJobs(
   company: { name: string; website: string | null; careersUrl: string },
   known: string | null,
   have: ReadonlySet<string> = new Set(),
+  again: readonly string[] = [],
 ): Promise<ReadResult> {
   const { website, careersUrl } = company;
   if (known && known !== "page") return readFeed(known);
@@ -316,5 +318,12 @@ export async function readCompanyJobs(
   }
   const employers = new Set(postings.map((p) => String((p.node.hiringOrganization as Node | undefined)?.name ?? "").toLowerCase()));
   if (employers.size > 3 || soundsLikeRecruiter(postings.map((p) => String(p.node.description ?? "")))) return { feed: null, reason: "recruiter" };
+  for (const url of again.filter((u) => listed.has(u) && !tried.has(u)).slice(0, MAX_AGAIN)) await read(url);
   return { feed: "page", postings, listed };
+}
+
+/** Adverts change after they are posted, so each is opened again about once a week. */
+export function dueAgain(id: string, now = new Date()): boolean {
+  const day = Math.floor(now.getTime() / 864e5);
+  return ([...id].reduce((n, c) => n + c.charCodeAt(0), 0) + day) % 7 === 0;
 }

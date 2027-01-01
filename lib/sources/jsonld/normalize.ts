@@ -12,6 +12,7 @@
 import type { NormalizedJob } from "../types";
 import type { $Enums } from "@/lib/generated/prisma/client";
 import type { JsonLdSiteConfig } from "./types";
+import { ISO3 } from "@/lib/geocoding/countries";
 import { cleanHtml, htmlToPlainText } from "../utils";
 
 interface JobPostingNode {
@@ -186,12 +187,13 @@ function extractCompany(
 }
 
 function extractCountryCode(addressCountry: unknown): string | null {
+  const code = (s: string) => (s.length === 2 ? s.toUpperCase() : ISO3[s] ?? s);
   const str = asString(addressCountry);
-  if (str) return str.length === 2 ? str.toUpperCase() : str;
+  if (str) return code(str);
   const obj = asObject(addressCountry);
   if (obj) {
     const name = asString(obj.name) ?? asString(obj.identifier);
-    if (name) return name.length === 2 ? name.toUpperCase() : name;
+    if (name) return code(name);
   }
   return null;
 }
@@ -227,7 +229,7 @@ function extractLocationText(
     const country = reqList
       .map((r) => extractCountryCode(asObject(r)?.name))
       .find((s): s is string => Boolean(s));
-    return country ? `Remote — ${country}` : "Remote — Worldwide";
+    return country ? `Remote — ${country}` : "Remote";
   }
 
   return "Unknown";

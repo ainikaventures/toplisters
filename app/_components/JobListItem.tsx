@@ -83,7 +83,7 @@ export function JobListItem({ job }: { job: ListedJob }) {
             <li className="rounded-full border border-foreground/40 px-2 py-0.5 text-xs font-medium text-foreground">Closed</li>
           )}
           <li>
-            <LocationBadge countryCode={job.countryCode} />
+            <LocationBadge countryCode={job.countryCode} locationText={job.locationText} />
           </li>
           {(job.locationCount ?? 0) > 1 ? (
             <li className="rounded-full border border-foreground/15 bg-muted px-2 py-0.5 text-xs font-medium text-foreground/80">

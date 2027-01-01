@@ -129,7 +129,7 @@ export default async function FeaturedAdminPage({
                   </div>
                   <p className="truncate text-xs text-foreground/60">
                     {job.companyName} ·{" "}
-                    {locationLabel({ city: job.city, countryCode: job.countryCode })}
+                    {locationLabel(job)}
                     {salaryLabel(job) ? ` · ${salaryLabel(job)}` : ""} ·{" "}
                     Posted {relativeTime(job.postedDate)}
                   </p>

@@ -95,7 +95,7 @@ async function runSearch(args: Record<string, unknown>): Promise<{ cards: JobCar
     id: j.id,
     title: j.title,
     company: j.companyName,
-    location: locationLabel({ city: j.city, countryCode: j.countryCode }),
+    location: locationLabel(j),
     remote: j.workMode === "remote",
     salary: salaryRangeText(j),
     url: `${SITE_URL}/job/${j.id}/${slugify(j.title)}`,

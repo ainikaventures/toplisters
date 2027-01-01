@@ -7,7 +7,7 @@ import { resolveSalary } from "@/lib/salary";
 import { statedJobType } from "@/lib/classify/job-type";
 import { visaColumns } from "@/lib/classify/visa";
 import { repeatColumns } from "@/lib/jobs/repeats";
-import { computeDedupeHash } from "./utils";
+import { cleanHtml, computeDedupeHash, htmlToPlainText } from "./utils";
 import { sourceType } from "@/lib/api/sources";
 import { loadReplaced } from "@/lib/jobs/replaced";
 import { OWN_SOURCES } from "@/lib/jobs/replaced-rules";
@@ -143,8 +143,12 @@ async function processJob(
     // Same 1.5× threshold the adapter uses to gate enrichment: if the
     // existing description is meaningfully longer, keep it. Same rule
     // protects companyDomain (Adzuna only resolves it via enrichment).
+    // Older imports stored some adverts with their tags escaped.
+    const escaped = byHash.descriptionHtml.includes("&lt;");
+    const storedHtml = escaped ? cleanHtml(byHash.descriptionHtml) : byHash.descriptionHtml;
+    const storedText = escaped ? htmlToPlainText(storedHtml) : byHash.descriptionText;
     const keepExistingDescription =
-      byHash.descriptionHtml.length > job.descriptionHtml.length * 1.5;
+      storedHtml.length > job.descriptionHtml.length * 1.5;
 
     // Direct-source precedence: when the same job reaches us from both a
     // direct employer/ATS source and an aggregator (Adzuna/Reed/Jooble/…),
@@ -171,7 +175,7 @@ async function processJob(
     }
 
     const descriptionText =
-      protectDirect || keepExistingDescription ? byHash.descriptionText : job.descriptionText;
+      protectDirect || keepExistingDescription ? storedText : job.descriptionText;
     // The employer's own pay wins over an aggregator's copy, and no other
     // source may blank out pay we already know.
     const salary = salaryFor(descriptionText);
@@ -208,7 +212,7 @@ async function processJob(
         applyUrl: protectDirect ? byHash.applyUrl : job.applyUrl,
         ...(adopt ? { source: sourceName, sourceId: job.sourceId } : {}),
         descriptionHtml:
-          protectDirect || keepExistingDescription ? byHash.descriptionHtml : job.descriptionHtml,
+          protectDirect || keepExistingDescription ? storedHtml : job.descriptionHtml,
         descriptionText,
         ...(keepExistingSalary ? {} : salary),
         skills: job.skills,

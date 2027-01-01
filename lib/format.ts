@@ -7,7 +7,7 @@ const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
 /** ISO-2 → readable country name. Falls back to the code if unknown. */
 export function countryName(iso2: string | null | undefined): string {
   if (!iso2) return "Unknown";
-  if (iso2 === "ZZ") return "Worldwide";
+  if (iso2 === "ZZ") return "Worldwide or not stated";
   try {
     return REGION_NAMES.of(iso2) ?? iso2;
   } catch {
@@ -15,12 +15,20 @@ export function countryName(iso2: string | null | undefined): string {
   }
 }
 
-/** "Coventry, UK" / "London, GB" / "Worldwide". */
+/** One job's country. "Worldwide" only when the advert says so. */
+export function jobCountry(job: { countryCode: string | null; locationText: string }): string {
+  if (job.countryCode !== "ZZ") return countryName(job.countryCode);
+  const place = job.locationText.replace(/\bremote\b|[^a-z ]/gi, " ").trim();
+  return /^(worldwide|anywhere|anywhere in the world|global|globally)$/i.test(place) ? "Worldwide" : "Country not stated";
+}
+
+/** "Coventry, United Kingdom" / "Worldwide" / "Country not stated". */
 export function locationLabel(args: {
   city: string | null;
   countryCode: string | null;
+  locationText: string;
 }): string {
-  const country = countryName(args.countryCode);
+  const country = jobCountry(args);
   return args.city ? `${args.city}, ${country}` : country;
 }
 
@@ -28,8 +36,9 @@ export function locationLabel(args: {
 export function shortLocation(args: {
   city: string | null;
   countryCode: string | null;
+  locationText: string;
 }): string {
-  return args.city ?? countryName(args.countryCode);
+  return args.city ?? jobCountry(args);
 }
 
 /** "$80k–$120k / yr" or "From $90k / yr" or null when there is no

@@ -218,7 +218,7 @@ function renderDigest(sub: Subscriber, jobs: Job[]): RenderedDigest {
 
 function htmlJobRow(job: Job): string {
   const url = `${SITE_URL}/job/${job.id}/${slugify(job.title)}`;
-  const location = locationLabel({ city: job.city, countryCode: job.countryCode });
+  const location = locationLabel(job);
   const salary = salaryLabel(job);
   const meta = [location, salary].filter(Boolean).join(" · ");
   return `
@@ -235,7 +235,7 @@ function htmlJobRow(job: Job): string {
 
 function textJobRow(job: Job): string {
   const url = `${SITE_URL}/job/${job.id}/${slugify(job.title)}`;
-  const location = locationLabel({ city: job.city, countryCode: job.countryCode });
+  const location = locationLabel(job);
   const salary = salaryLabel(job);
   const meta = [location, salary].filter(Boolean).join(" · ");
   return [

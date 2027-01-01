@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { feedOn, isRecruiterSite, isTheirs, jobLinks, parseFeed, perTown, section, siteOwner, toJob, withFullText } from "../lib/companies/feeds";
+import { dueAgain, feedOn, isRecruiterSite, isTheirs, jobLinks, parseFeed, perTown, section, siteOwner, toJob, withFullText } from "../lib/companies/feeds";
 import { readLabelledJob, labelledPay, soundsLikeRecruiter, ukDate, ukTown } from "../lib/companies/job-page";
 import { careersLinks } from "../lib/companies/website";
 import { coveredCountries } from "../lib/jobs/replaced-rules";
@@ -165,4 +165,9 @@ test("a job open in several towns keeps every town", () => {
   const both = ["Romford", "Ilford", "Ilford"].map((city) => toJob(parseFeed("workable", workable({ city, state: "England" }))[0], acme)!);
   const ids = perTown(both).map((j) => j.sourceId);
   assert.deepEqual(ids, ["c1:https://apply.workable.com/j/A1", "c1:https://apply.workable.com/j/A1#ilford-england-united-kingdom"]);
+});
+
+test("each known job is opened again once a week", () => {
+  const week = Array.from({ length: 7 }, (_, d) => new Date(Date.UTC(2027, 0, 1 + d, 12)));
+  for (const id of ["cmyap9a7e004w0uofi1kp4a7r", "cmybw3gkv000w0uld30acjg7l"]) assert.equal(week.filter((d) => dueAgain(id, d)).length, 1);
 });

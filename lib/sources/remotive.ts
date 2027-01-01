@@ -58,7 +58,7 @@ function pickJobType(jobType: string | undefined): $Enums.JobType {
  * (free-text like "USA Only" or "Americas, Europe, Asia, Oceania")
  * goes straight into locationText. The geocoder handles those
  * country-list strings reasonably; cases it can't resolve fall back
- * to "Remote — Worldwide" via the pipeline.
+ * to an unknown country via the pipeline.
  *
  * No salary parsing: Remotive's `salary` field is free-text and
  * inconsistent ("$75k - $95k", "75000-95000 USD", "$120K", ""). Not
@@ -99,7 +99,7 @@ class RemotiveSource implements JobSource {
       const sourceId = String(item.id);
       const html = item.description ?? "";
       const tags = (item.tags ?? []).map((t) => t.trim()).filter(Boolean);
-      const locationText = item.candidate_required_location?.trim() || "Remote — Worldwide";
+      const locationText = item.candidate_required_location?.trim() || "Remote";
 
       out.push({
         source: this.name,

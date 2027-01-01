@@ -172,7 +172,7 @@ class RecruitmentRevolutionSource implements JobSource {
         locationNames.length > 0
           ? locationNames.join(", ")
           : workMode === "remote"
-            ? "Remote — Worldwide"
+            ? "Remote"
             : "Unknown";
 
       const postedDate = item.date_gmt ? new Date(`${item.date_gmt}Z`) : new Date();

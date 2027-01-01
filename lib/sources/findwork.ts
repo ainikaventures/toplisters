@@ -123,7 +123,7 @@ class FindworkSource implements JobSource {
       const html = item.text ?? "";
       const isRemote = Boolean(item.remote);
       const locationText = (item.location ?? "").trim() ||
-        (isRemote ? "Remote — Worldwide" : "Unknown");
+        (isRemote ? "Remote" : "Unknown");
 
       out.push({
         source: this.name,
