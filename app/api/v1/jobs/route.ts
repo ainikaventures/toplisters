@@ -1,3 +1,4 @@
+import { readable } from "@/lib/sources/utils";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
@@ -297,7 +298,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   if (ids.length) {
     const unordered = await prisma.job.findMany({ where: { id: { in: ids } } });
     const order = new Map(ids.map((id, i) => [id, i]));
-    jobs = unordered.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    jobs = unordered.map(readable).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   }
 
   const items = jobs.map((j) => {

@@ -1,3 +1,4 @@
+import { readable } from "@/lib/sources/utils";
 import { countryName, locationLabel, salaryLabel } from "@/lib/format";
 import { slugify } from "@/lib/slug";
 import type { Job } from "@/lib/generated/prisma/client";
@@ -27,7 +28,7 @@ export function composePost(job: Job): PostContent {
 
   // Long form: a brief excerpt of the description as a third line.
   // Keep it short — most users won't read past the first sentence.
-  const excerpt = excerptOf(job.descriptionText, 220);
+  const excerpt = excerptOf(readable(job).descriptionText, 220);
   const long = excerpt
     ? `${headline}\n${metaBits}\n\n${excerpt}`
     : `${headline}\n${metaBits}`;

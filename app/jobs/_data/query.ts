@@ -167,7 +167,14 @@ export interface JobsFacets {
  * tsvector + groupBy on the same query, which Prisma doesn't support;
  * skipping for now.
  */
-export async function fetchFacets(filters: JobFilters): Promise<JobsFacets> {
+export function fetchFacets(filters: JobFilters): Promise<JobsFacets> {
+  // Kept like the totals: after a big import these counts can take seconds.
+  if (filters.salaryMin || filters.salaryMax) return countFacets(filters);
+  const key = JSON.stringify({ ...filters, q: null, industry: null });
+  return unstable_cache(() => countFacets(filters), ["job-facets", key], { revalidate: 300 })();
+}
+
+async function countFacets(filters: JobFilters): Promise<JobsFacets> {
   // Common base: every filter EXCEPT country and category. Each facet
   // query then layers on the OTHER dimension's filter as appropriate.
   const base: Prisma.JobWhereInput = { isActive: true };

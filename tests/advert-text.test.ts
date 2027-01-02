@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { jobCountry, locationLabel } from "../lib/format";
 import { normalizeJobPosting } from "../lib/sources/jsonld/normalize";
-import { cleanHtml, htmlToPlainText } from "../lib/sources/utils";
+import { cleanHtml, htmlToPlainText, readable } from "../lib/sources/utils";
 
 test("an advert with escaped tags shows as normal text", () => {
   // From a live Sopra Steria advert (1 January 2027).
@@ -35,4 +35,11 @@ test("three-letter country codes are read", () => {
     )?.locationText;
   assert.equal(where({ addressLocality: "Anywhere", addressCountry: "GBR" }), "Anywhere, GB");
   assert.equal(where({ addressLocality: "Paris", addressCountry: "FRA" }), "Paris, FR");
+});
+
+test("old adverts saved with escaped tags are cleaned when shown", () => {
+  const old = { id: "1", descriptionHtml: "&lt;p&gt;&lt;strong&gt;What will you be doing?&lt;/strong&gt;&lt;/p&gt;", descriptionText: "<p><strong>What will you be doing?</strong></p>" };
+  assert.deepEqual(readable(old), { id: "1", descriptionHtml: "<p><strong>What will you be doing?</strong></p>", descriptionText: "What will you be doing?" });
+  const fine = { descriptionHtml: "<p>Pay &lt; £40k</p>", descriptionText: "Pay < £40k" };
+  assert.equal(readable(fine), fine);
 });

@@ -137,3 +137,11 @@ export function htmlToPlainText(html: string | null | undefined): string {
     ],
   }).trim();
 }
+
+/** Adverts saved before 1 January 2027 may have their tags escaped, so code
+ *  showed on the page. Clean those as they are shown. */
+export function readable<T extends { descriptionHtml: string; descriptionText: string }>(job: T): T {
+  if (!job.descriptionHtml.includes("&lt;/")) return job;
+  const descriptionHtml = cleanHtml(job.descriptionHtml);
+  return { ...job, descriptionHtml, descriptionText: htmlToPlainText(descriptionHtml) };
+}
